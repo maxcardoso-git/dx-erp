@@ -1,0 +1,132 @@
+// Fonte única do modelo físico. RLS, gatilhos e papéis ficam no SQL das migrações.
+// Toda tabela nova precisa de empresa_id e de política de isolamento: tests/integration confere.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum RegimeTributario {
+  SIMPLES_NACIONAL
+  LUCRO_PRESUMIDO
+  LUCRO_REAL
+  MEI
+  NAO_SE_APLICA
+}
+
+enum StatusPeriodo {
+  ABERTO
+  FECHADO
+}
+
+enum StatusJob {
+  PENDENTE
+  EXECUTANDO
+  CONCLUIDO
+  FALHOU
+}
+
+model Empresa {
+  id               String           @id @db.Uuid
+  razaoSocial      String           @map("razao_social")
+  cnpj             String           @unique @db.Char(14)
+  regimeTributario RegimeTributario @map("regime_tributario")
+  municipioIbge    String?          @map("municipio_ibge") @db.Char(7)
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("empresa")
+}
+
+model PeriodoContabil {
+  empresaId   String        @map("empresa_id") @db.Uuid
+  competencia String        @db.Char(7)
+  status      StatusPeriodo @default(ABERTO)
+  fechadoPor  String?       @map("fechado_por") @db.Uuid
+  fechadoEm   DateTime?     @map("fechado_em") @db.Timestamptz
+
+  @@id([empresaId, competencia])
+  @@map("periodo_contabil")
+}
+
+/// seq, occurredAt, prevHash e hash são preenchidos pelo gatilho audit_log_chain.
+model AuditLog {
+  id         String   @id @db.Uuid
+  empresaId  String   @map("empresa_id") @db.Uuid
+  seq        BigInt   @default(0)
+  occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz
+  userId     String?  @map("user_id") @db.Uuid
+  ip         String?
+  userAgent  String?  @map("user_agent")
+  action     String
+  entity     String
+  entityId   String?  @map("entity_id") @db.Uuid
+  before     Json?
+  after      Json?
+  requestId  String?  @map("request_id")
+  prevHash   String   @default("") @map("prev_hash") @db.Char(64)
+  hash       String   @default("") @db.Char(64)
+
+  @@unique([empresaId, seq])
+  @@index([empresaId, entity, entityId])
+  @@index([empresaId, occurredAt])
+  @@map("audit_log")
+}
+
+model OutboxEvent {
+  id          String    @id @db.Uuid
+  empresaId   String    @map("empresa_id") @db.Uuid
+  type        String
+  aggregateId String    @map("aggregate_id") @db.Uuid
+  payload     Json
+  occurredAt  DateTime  @map("occurred_at") @db.Timestamptz
+  publishedAt DateTime? @map("published_at") @db.Timestamptz
+  attempts    Int       @default(0)
+
+  @@index([publishedAt, occurredAt])
+  @@map("outbox_event")
+}
+
+model ProcessedEvent {
+  eventId     String   @map("event_id") @db.Uuid
+  consumer    String
+  empresaId   String   @map("empresa_id") @db.Uuid
+  processedAt DateTime @default(now()) @map("processed_at") @db.Timestamptz
+
+  @@id([eventId, consumer])
+  @@map("processed_event")
+}
+
+model IdempotencyRecord {
+  empresaId    String   @map("empresa_id") @db.Uuid
+  key          String
+  userId       String   @map("user_id") @db.Uuid
+  requestHash  String   @map("request_hash") @db.Char(64)
+  responseCode Int      @map("response_code")
+  responseBody Json     @map("response_body")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@id([empresaId, key])
+  @@map("idempotency_record")
+}
+
+model Job {
+  id          String    @id @db.Uuid
+  empresaId   String    @map("empresa_id") @db.Uuid
+  type        String
+  payload     Json
+  status      StatusJob @default(PENDENTE)
+  runAt       DateTime  @default(now()) @map("run_at") @db.Timestamptz
+  attempts    Int       @default(0)
+  lockedUntil DateTime? @map("locked_until") @db.Timestamptz
+  lastError   String?   @map("last_error")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([empresaId, status, runAt])
+  @@map("job")
+}

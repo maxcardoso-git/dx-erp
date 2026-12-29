@@ -1,0 +1,53 @@
+@import 'tailwindcss';
+@import './tokens.css';
+
+/* Liga os tokens do DESIGN UI-UX às classes do Tailwind (bg-surface, text-muted...). */
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-title: var(--title);
+  --color-body: var(--text);
+  --color-muted: var(--muted);
+  --color-divider: var(--divider);
+  --color-control-border: var(--control-border);
+  --color-action: var(--action);
+  --color-action-hover: var(--action-hover);
+  --color-action-pressed: var(--action-pressed);
+  --color-on-action: var(--on-action);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+
+  --font-heading: Sora, system-ui, sans-serif;
+  --font-body: 'Source Sans 3', system-ui, sans-serif;
+
+  --text-page: 2rem;
+  --text-page--line-height: 2.5rem;
+  --text-page-narrow: 1.625rem;
+  --text-page-narrow--line-height: 2.125rem;
+  --text-section: 1.25rem;
+  --text-section--line-height: 1.75rem;
+  --text-control: 0.9375rem;
+  --text-control--line-height: 1.25rem;
+
+  --radius-control: 8px;
+  --radius-panel: 12px;
+}
+
+@layer base {
+  body {
+    background: var(--canvas);
+    color: var(--text);
+    font-family: 'Source Sans 3', system-ui, sans-serif;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 3px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      transition: none !important;
+    }
+  }
+}

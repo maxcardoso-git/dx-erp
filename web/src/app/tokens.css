@@ -1,0 +1,48 @@
+/* Cores por função: DESIGN UI-UX, seção 3. As telas usam os nomes, nunca os valores. */
+:root {
+  color-scheme: light;
+  --canvas: #F5F8FD;
+  --surface: #FFFFFF;
+  --selected: #E8F1FF;
+  --title: #01276C;
+  --text: #102344;
+  --muted: #485D78;
+  --divider: #DCE5F1;
+  --control-border: #70819A;
+  --action: #003AE4;
+  --action-hover: #0059FA;
+  --action-pressed: #012D77;
+  --on-action: #FFFFFF;
+  --link: #003AE4;
+  --focus: #003AE4;
+  --accent: #00DEFC;
+  --on-accent: #01276C;
+  --success: #096548;
+  --warning: #865000;
+  --danger: #B42336;
+  --on-danger: #FFFFFF;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #07142B;
+  --surface: #102344;
+  --selected: #163565;
+  --title: #F5F8FF;
+  --text: #EAF1FF;
+  --muted: #B2C4DF;
+  --divider: #294365;
+  --control-border: #819BBC;
+  --action: #80BDFF;
+  --action-hover: #A6D4FF;
+  --action-pressed: #56A7FF;
+  --on-action: #07142B;
+  --link: #92CAFF;
+  --focus: #00DEFC;
+  --accent: #00DEFC;
+  --on-accent: #01276C;
+  --success: #64E4B8;
+  --warning: #FFCF76;
+  --danger: #FF99A6;
+  --on-danger: #07142B;
+}

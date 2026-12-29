@@ -1,0 +1,58 @@
+# Ambiente local. Crie o .env como diz docs/desenvolvimento.md e rode:
+#   docker compose up --build -d
+name: supply
+
+services:
+  db:
+    image: postgres:18-bookworm
+    environment:
+      # Só o nome: o valor vem do .env. Sem ele, o banco não nasce.
+      - POSTGRES_DB=supply
+      - POSTGRES_PASSWORD
+      - APP_DB_PASSWORD
+    volumes:
+      - db:/var/lib/postgresql
+      - ./infra/postgres:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      # Por rede: durante a preparação inicial o banco só atende pelo socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "supply"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    build: .
+    image: supply-backend:local
+    command: ["node_modules/.bin/prisma", "migrate", "deploy"]
+    environment:
+      DATABASE_MIGRATION_URL: postgresql://postgres:${POSTGRES_PASSWORD}@db:5432/supply
+    depends_on:
+      db:
+        condition: service_healthy
+
+  backend:
+    build: .
+    image: supply-backend:local
+    environment:
+      DATABASE_URL: postgresql://app_user:${APP_DB_PASSWORD}@db:5432/supply
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    build: ${WEB_CONTEXT:-../web}
+    image: supply-web:local
+    environment:
+      BACKEND_URL: http://backend:3000
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  db:
