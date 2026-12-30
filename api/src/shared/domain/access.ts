@@ -1,0 +1,75 @@
+import { AppError } from './errors.js';
+
+export const SYSTEM_PROFILES = {
+  ADMINISTRADOR: { nome: 'Administrador', exigeTotp: true },
+  FINANCEIRO: { nome: 'Financeiro', exigeTotp: true },
+  AUDITOR: { nome: 'Auditor', exigeTotp: true },
+  GESTOR_CONTRATO: { nome: 'Gestor de contrato', exigeTotp: false },
+  COMERCIAL: { nome: 'Comercial', exigeTotp: false },
+  COMPRAS: { nome: 'Compras', exigeTotp: false },
+  PRESTADOR_PJ: { nome: 'Prestador PJ', exigeTotp: false },
+} as const;
+
+export type SystemProfile = keyof typeof SYSTEM_PROFILES;
+
+/**
+ * Catálogo de permissões e os perfis do sistema que têm cada uma. Cada módulo acrescenta as suas.
+ * O Auditor recebe toda permissão de leitura, e nenhuma outra, sem precisar constar aqui.
+ */
+const CATALOG = {
+  'identity:usuario:read': ['ADMINISTRADOR'],
+  'identity:usuario:create': ['ADMINISTRADOR'],
+  'identity:usuario:update': ['ADMINISTRADOR'],
+  'identity:perfil:read': ['ADMINISTRADOR'],
+  'identity:perfil:admin': ['ADMINISTRADOR'],
+  'identity:sessao:admin': ['ADMINISTRADOR'],
+} as const satisfies Record<string, readonly SystemProfile[]>;
+
+export type Permission = keyof typeof CATALOG;
+
+export const PERMISSIONS = Object.keys(CATALOG) as Permission[];
+
+export function isPermission(value: string): value is Permission {
+  return Object.hasOwn(CATALOG, value);
+}
+
+export function systemProfilePermissions(profile: SystemProfile): Permission[] {
+  if (profile === 'AUDITOR') return PERMISSIONS.filter((permission) => permission.endsWith(':read'));
+  return PERMISSIONS.filter((permission) =>
+    (CATALOG[permission] as readonly SystemProfile[]).includes(profile),
+  );
+}
+
+export type ScopeType = 'EMPRESA' | 'CENTRO_CUSTO' | 'CONTRATO' | 'PROPRIO';
+
+export interface Grant {
+  permissao: Permission;
+  escopoTipo: ScopeType;
+  escopoIds: string[];
+}
+
+/** Quem faz a ação, já autenticado. */
+export interface Principal {
+  usuarioId: string;
+  empresaId: string;
+  sessaoId: string;
+  grants: Grant[];
+}
+
+/** Devolve com que alcance a pessoa tem a permissão. Sem nenhuma, nega. */
+export function authorize(principal: Principal, permission: Permission): Grant[] {
+  const grants = principal.grants.filter((grant) => grant.permissao === permission);
+  if (grants.length === 0) throw forbidden();
+  return grants;
+}
+
+/** Para ações que valem na empresa toda: um alcance menor não serve. */
+export function authorizeCompanyWide(principal: Principal, permission: Permission): void {
+  if (!authorize(principal, permission).some((grant) => grant.escopoTipo === 'EMPRESA')) {
+    throw forbidden();
+  }
+}
+
+export function forbidden(): AppError {
+  return new AppError('forbidden', 'SEM_PERMISSAO', 'Você não tem permissão para esta ação');
+}
