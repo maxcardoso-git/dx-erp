@@ -1,0 +1,41 @@
+server {
+    listen 8080;
+    root /usr/share/nginx/html;
+    server_tokens off;
+
+    add_header Content-Security-Policy "default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy same-origin always;
+
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=10s;
+    # Em variável, o nginx inicia mesmo com o Backend parado e procura o endereço de novo.
+    set $backend ${BACKEND_URL};
+    proxy_connect_timeout 2s;
+    proxy_read_timeout 15s;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+
+    location /api/ {
+        proxy_pass $backend;
+    }
+
+    location = /readyz {
+        proxy_pass $backend;
+    }
+
+    # Medidas ficam só na rede interna.
+    location /metrics {
+        return 404;
+    }
+
+    location /assets/ {
+        expires 1y;
+        try_files $uri =404;
+    }
+
+    location / {
+        expires -1;
+        try_files $uri /index.html;
+    }
+}

@@ -1,0 +1,40 @@
+import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient, type Prisma } from '../../generated/prisma/client.js';
+
+export type Transaction = Prisma.TransactionClient;
+
+export interface TenantContext {
+  empresaId: string;
+  userId?: string;
+}
+
+export function createPrismaClient(connectionString: string, maxConnections = 20): PrismaClient {
+  const adapter = new PrismaPg({
+    connectionString,
+    max: maxConnections,
+    connectionTimeoutMillis: 2_000,
+    lock_timeout: 2_000,
+    statement_timeout: 5_000,
+  });
+  return new PrismaClient({ adapter });
+}
+
+/**
+ * Único caminho para dados de uma empresa. Os valores valem só nesta transação,
+ * então uma conexão reutilizada não leva a empresa anterior.
+ */
+export function withTenant<T>(
+  prisma: PrismaClient,
+  context: TenantContext,
+  work: (tx: Transaction) => Promise<T>,
+): Promise<T> {
+  return prisma.$transaction(
+    async (tx) => {
+      await tx.$queryRaw`
+        SELECT set_config('app.empresa_id', ${context.empresaId}, true),
+               set_config('app.user_id', ${context.userId ?? ''}, true)`;
+      return work(tx);
+    },
+    { maxWait: 2_000, timeout: 10_000 },
+  );
+}
