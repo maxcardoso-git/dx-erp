@@ -106,12 +106,10 @@ export function registerAuthRoutes(
       body: schemas.acceptInviteBody,
       response: { 200: schemas.userResponse.pick({ email: true }) },
     } satisfies RouteSchema,
-    handler: async ({ body, ...request }) =>
-      authentication.acceptInvite(
-        body.convite,
-        { nome: body.nome, senha: body.senha },
-        originOf(request as FastifyRequest),
-      ),
+    handler: async (request) => {
+      const { convite, nome, senha } = request.body;
+      return authentication.acceptInvite(convite, { nome, senha }, originOf(request));
+    },
   });
 
   app.post<{ Body: z.infer<typeof schemas.setupBody> }>('/2fa/setup', {

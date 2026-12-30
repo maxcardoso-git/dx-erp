@@ -8,6 +8,7 @@
     "generate": "prisma generate",
     "build": "npm run generate && tsc -p tsconfig.build.json",
     "start": "node dist/bootstrap/server.js",
+    "openapi": "node dist/bootstrap/openapi.js",
     "rules": "node scripts/check-rules.ts",
     "typecheck": "npm run generate && tsc",
     "test": "vitest run",
@@ -37,5 +38,9 @@
     "pg": "^8.16.0",
     "typescript": "~6.0.2",
     "vitest": "^4.0.0"
+  },
+  "overrides": {
+    "effect": "^3.22.1",
+    "mysql2": "^3.24.7"
   }
 }

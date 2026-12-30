@@ -41,7 +41,7 @@ function isUniqueViolation(error: unknown): boolean {
   return (error as { code?: unknown } | null)?.code === 'P2002';
 }
 
-function createRepository(tx: Transaction, context: TenantContext): IdentityRepository {
+export function createRepository(tx: Transaction, context: TenantContext): IdentityRepository {
   const { empresaId } = context;
   return {
     async companyName() {

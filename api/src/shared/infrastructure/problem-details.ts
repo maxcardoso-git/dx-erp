@@ -1,6 +1,6 @@
 import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { AppError, type ErrorKind } from '../domain/errors.js';
-import { isDatabaseUnavailable } from './database.js';
+import { isDatabaseUnavailable } from './database-errors.js';
 
 const STATUS: Record<ErrorKind, number> = {
   unauthenticated: 401,

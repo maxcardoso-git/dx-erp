@@ -72,7 +72,7 @@ export function registerAccessControl(app: FastifyInstance, authenticate: Authen
     }
   });
 
-  // Depois do limite de acessos (onRequest) e antes de ler o corpo.
+  // Antes de ler o corpo e do limite de acessos, que conta por pessoa.
   app.addHook('preParsing', async (request) => {
     // Sem configuração só resta o endereço inexistente, que responde 404.
     const access = request.routeOptions.config.access;
