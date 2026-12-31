@@ -1,8 +1,10 @@
+import { insertRules } from '../modules/approvals/adapters/outbound/prisma-approval-store.js';
+import { DOCUMENT_TYPES, type ApprovalRule, type Level } from '../modules/approvals/domain/approval.js';
 import { createRepository } from '../modules/identity/adapters/outbound/prisma-identity-store.js';
 import { INVITE_MS, normalizeEmail } from '../modules/identity/domain/user.js';
 import { SYSTEM_PROFILES, type SystemProfile } from '../shared/domain/access.js';
 import { newId } from '../shared/domain/ids.js';
-import { withTenant, type createPrismaClient } from '../shared/infrastructure/database.js';
+import { withTenant, type createPrismaClient, type Transaction } from '../shared/infrastructure/database.js';
 
 export const TAX_REGIMES = [
   'SIMPLES_NACIONAL',
@@ -17,6 +19,24 @@ export interface NewCompany {
   cnpj: string;
   regimeTributario: (typeof TAX_REGIMES)[number];
   admin: { nome: string; email: string };
+  /** Cadastra a regra provisória de aprovação da homologação. O Administrador pode mudá-la depois. */
+  alcadaProvisoria?: boolean;
+}
+
+const FINANCE_LEVEL: Level = { aprovadores: ['FINANCEIRO'] };
+const ADMIN_LEVEL: Level = { aprovadores: ['ADMINISTRADOR'] };
+
+/** Até R$ 5.000,00 aprova o Financeiro. Acima, o Financeiro e depois o Administrador. */
+const PROVISIONAL_RULES: Array<Pick<ApprovalRule, 'faixaMin' | 'faixaMax' | 'niveis' | 'prazoHoras'>> = [
+  { faixaMin: '0.00', faixaMax: '5000.00', niveis: [FINANCE_LEVEL], prazoHoras: 48 },
+  { faixaMin: '5000.01', faixaMax: null, niveis: [FINANCE_LEVEL, ADMIN_LEVEL], prazoHoras: 48 },
+];
+
+async function createProvisionalRules(tx: Transaction, empresaId: string): Promise<void> {
+  const rules = DOCUMENT_TYPES.flatMap((tipoDocumento) =>
+    PROVISIONAL_RULES.map((rule) => ({ ...rule, tipoDocumento, id: newId() })),
+  );
+  await insertRules(tx, empresaId, rules);
 }
 
 /**
@@ -25,7 +45,7 @@ export interface NewCompany {
  */
 export function createCompany(
   prisma: ReturnType<typeof createPrismaClient>,
-  { admin, ...company }: NewCompany,
+  { admin, alcadaProvisoria = false, ...company }: NewCompany,
 ): Promise<string> {
   const empresaId = newId();
   return withTenant(prisma, { empresaId }, async (tx) => {
@@ -44,7 +64,13 @@ export function createCompany(
     const conviteId = newId();
     await repo.createInvite({ id: conviteId, usuarioId, expiraEm: new Date(Date.now() + INVITE_MS) });
     await repo.enqueueInvite(conviteId);
-    await repo.audit({ action: 'EMPRESA_CRIADA', entity: 'empresa', entityId: empresaId });
+    if (alcadaProvisoria) await createProvisionalRules(tx, empresaId);
+    await repo.audit({
+      action: 'EMPRESA_CRIADA',
+      entity: 'empresa',
+      entityId: empresaId,
+      after: { alcadaProvisoria },
+    });
     return empresaId;
   });
 }

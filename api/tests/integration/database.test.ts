@@ -44,6 +44,11 @@ const SEED: Record<string, string> = {
     VALUES ($1::uuid, $1::uuid, 'ADM', 'Administração')`,
   parametro_fiscal: `INSERT INTO parametro_fiscal (id, empresa_id, tributo, aliquota, vigencia_inicio)
     VALUES ($1::uuid, $1::uuid, 'ISS', 0.05, '2026-01-01')`,
+  regra_alcada: `INSERT INTO regra_alcada (id, empresa_id, tipo_documento, faixa_min, niveis)
+    VALUES ($1::uuid, $1::uuid, 'COMPRA', 0, '[]')`,
+  solicitacao_aprovacao: `INSERT INTO solicitacao_aprovacao (id, empresa_id, tipo_documento, documento_id,
+      valor, conteudo_hash, autor_id, solicitante_id, niveis, prazo_horas, expira_em)
+    VALUES ($1::uuid, $1::uuid, 'COMPRA', $1::uuid, 1, repeat('0', 64), $1::uuid, $1::uuid, '[]', 48, now())`,
   lancamento_teste: `INSERT INTO lancamento_teste (id, empresa_id, competencia)
     VALUES (gen_random_uuid(), $1, '2026-01')`,
 };

@@ -10,6 +10,7 @@ const input = readEnv(
     EMPRESA_RAZAO_SOCIAL: z.string().trim().min(2),
     EMPRESA_CNPJ: z.string().regex(/^\d{14}$/),
     EMPRESA_REGIME: z.enum(TAX_REGIMES),
+    ALCADA_PROVISORIA: z.enum(['sim', 'nao']).default('nao'),
     ADMIN_NOME: z.string().trim().min(2),
     ADMIN_EMAIL: z.email(),
   }),
@@ -22,6 +23,7 @@ try {
     razaoSocial: input.EMPRESA_RAZAO_SOCIAL,
     cnpj: input.EMPRESA_CNPJ,
     regimeTributario: input.EMPRESA_REGIME,
+    alcadaProvisoria: input.ALCADA_PROVISORIA === 'sim',
     admin: { nome: input.ADMIN_NOME, email: input.ADMIN_EMAIL },
   });
   console.log(`Empresa ${empresaId} criada. O convite do administrador está na fila de envio.`);
