@@ -9,6 +9,7 @@ const LEASE_SECONDS = 60;
 const RETRY_BASE_MS = 30_000;
 const EVENTS_PER_TURN = 50;
 const PURGE_EVERY_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 const KEEP_FINISHED_MS = 7 * 24 * 60 * 60 * 1000;
 
 export interface QueuedJob {
@@ -37,7 +38,9 @@ export interface WorkerOptions {
   jobs?: Record<string, JobHandler>;
   /** Tipo do evento → nome do consumidor → o que fazer. */
   consumers?: Record<string, Record<string, EventConsumer>>;
-  onError: (info: { jobId?: string; type?: string; reason: string }) => void;
+  /** Conferências de cada empresa, ao iniciar e a cada 24 h. A falha vai para `onError`. */
+  daily?: Record<string, (empresaId: string) => Promise<void>>;
+  onError: (info: { jobId?: string; empresaId?: string; type?: string; reason: string }) => void;
   pollMs?: number;
 }
 
@@ -67,6 +70,7 @@ export class Worker {
   #turn: Promise<void> = Promise.resolve();
   #stopping = false;
   #purgedAt = 0;
+  #dailyAt = 0;
 
   constructor(options: WorkerOptions) {
     this.#options = options;
@@ -96,6 +100,7 @@ export class Worker {
     const { prisma, onError } = this.#options;
     const tenants = await prisma.$queryRaw<{ id: string }[]>`SELECT id FROM listar_empresas() AS id`;
     const purge = Date.now() - this.#purgedAt > PURGE_EVERY_MS;
+    const daily = Date.now() - this.#dailyAt > DAY_MS;
     for (const { id: empresaId } of tenants) {
       try {
         if (purge) await this.#purge(empresaId);
@@ -107,8 +112,20 @@ export class Worker {
       } catch (error) {
         onError({ reason: reasonOf(error) });
       }
+      if (daily) await this.#runDaily(empresaId);
     }
     if (purge) this.#purgedAt = Date.now();
+    if (daily) this.#dailyAt = Date.now();
+  }
+
+  async #runDaily(empresaId: string): Promise<void> {
+    for (const [type, check] of Object.entries(this.#options.daily ?? {})) {
+      try {
+        await check(empresaId);
+      } catch (error) {
+        this.#options.onError({ empresaId, type, reason: reasonOf(error) });
+      }
+    }
   }
 
   async #purge(empresaId: string): Promise<void> {

@@ -35,6 +35,7 @@ const app = createApp({
 const worker = new Worker({
   prisma,
   jobs: { ...jobs, ...approvals.jobs },
+  daily: { 'identity.verificar_auditoria': (empresaId) => identity.audit.assertIntact(empresaId) },
   onError: (info) => app.log.error(info, 'falha na fila'),
 });
 

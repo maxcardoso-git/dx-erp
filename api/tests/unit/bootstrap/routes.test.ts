@@ -38,6 +38,8 @@ const EXPECTED: Record<string, SystemProfile[] | 'public'> = {
   'POST /api/admin/v1/perfis': ADMIN,
   'PUT /api/admin/v1/perfis/{id}': ADMIN,
   'GET /api/admin/v1/permissoes': READ_ADMIN,
+  'GET /api/admin/v1/auditoria': READ_ADMIN,
+  'GET /api/admin/v1/auditoria/verificar-cadeia': READ_ADMIN,
   'GET /api/admin/v1/clientes': [...READ_FINANCE, 'COMERCIAL'],
   'POST /api/admin/v1/clientes': ADMIN,
   'GET /api/admin/v1/clientes/{id}': [...READ_FINANCE, 'COMERCIAL'],
@@ -71,6 +73,7 @@ const useCases = new Proxy({}, { get: () => () => Promise.reject(notFound()) });
 
 const services = {
   administration: useCases,
+  audit: useCases,
   partners: useCases,
   catalog: useCases,
   approvalRules: useCases,

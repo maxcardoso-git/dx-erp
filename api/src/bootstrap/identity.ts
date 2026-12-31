@@ -4,7 +4,9 @@ import {
   totp,
 } from '../modules/identity/adapters/outbound/credentials.js';
 import { createInviteJob } from '../modules/identity/adapters/outbound/invite-job.js';
+import { createAuditReader } from '../modules/identity/adapters/outbound/prisma-audit-reader.js';
 import { createIdentityStore, INVITE_JOB } from '../modules/identity/adapters/outbound/prisma-identity-store.js';
+import { AuditTrail } from '../modules/identity/application/audit-trail.js';
 import { Authentication } from '../modules/identity/application/authentication.js';
 import { UserAdministration } from '../modules/identity/application/user-administration.js';
 import type { createPrismaClient } from '../shared/infrastructure/database.js';
@@ -40,6 +42,7 @@ export function composeIdentity({
       now,
     }),
     administration: new UserAdministration(store, now),
+    audit: new AuditTrail(createAuditReader(prisma)),
     jobs: { [INVITE_JOB]: createInviteJob({ prisma, mailer, secrets, appUrl }) },
   };
 }
