@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createApp, type IdentityServices } from '../../../src/bootstrap/app.js';
+import { createApp, type ApiServices } from '../../../src/bootstrap/app.js';
 import { SYSTEM_PROFILES, systemProfilePermissions, type SystemProfile } from '../../../src/shared/domain/access.js';
 import { notFound } from '../../../src/shared/domain/errors.js';
 import { registerAccessControl } from '../../../src/shared/infrastructure/http.js';
@@ -9,6 +9,9 @@ import { registerAccessControl } from '../../../src/shared/infrastructure/http.j
 const ALL = Object.keys(SYSTEM_PROFILES) as SystemProfile[];
 const READ_ADMIN: SystemProfile[] = ['ADMINISTRADOR', 'AUDITOR'];
 const ADMIN: SystemProfile[] = ['ADMINISTRADOR'];
+const READ_FINANCE: SystemProfile[] = ['ADMINISTRADOR', 'FINANCEIRO', 'AUDITOR'];
+/** Pergunta a um serviço de fora, para preencher um cadastro: não mostra dado da empresa. */
+const CNPJ_LOOKUP = 'GET /api/admin/v1/cnpj/{cnpj}';
 
 /** Quem pode chamar cada rota. Rota nova sem linha aqui faz o teste falhar. */
 const EXPECTED: Record<string, SystemProfile[] | 'public'> = {
@@ -35,13 +38,35 @@ const EXPECTED: Record<string, SystemProfile[] | 'public'> = {
   'POST /api/admin/v1/perfis': ADMIN,
   'PUT /api/admin/v1/perfis/{id}': ADMIN,
   'GET /api/admin/v1/permissoes': READ_ADMIN,
+  'GET /api/admin/v1/clientes': [...READ_FINANCE, 'COMERCIAL'],
+  'POST /api/admin/v1/clientes': ADMIN,
+  'GET /api/admin/v1/clientes/{id}': [...READ_FINANCE, 'COMERCIAL'],
+  'PATCH /api/admin/v1/clientes/{id}': ADMIN,
+  'GET /api/admin/v1/fornecedores': [...READ_FINANCE, 'COMPRAS'],
+  'POST /api/admin/v1/fornecedores': ADMIN,
+  'GET /api/admin/v1/fornecedores/{id}': [...READ_FINANCE, 'COMPRAS'],
+  'PATCH /api/admin/v1/fornecedores/{id}': ADMIN,
+  [CNPJ_LOOKUP]: ADMIN,
+  'GET /api/admin/v1/plano-contas': READ_FINANCE,
+  'POST /api/admin/v1/plano-contas': ADMIN,
+  'PATCH /api/admin/v1/plano-contas/{id}': ADMIN,
+  'DELETE /api/admin/v1/plano-contas/{id}': ADMIN,
+  'GET /api/admin/v1/centros-custo': [...READ_FINANCE, 'COMERCIAL', 'COMPRAS'],
+  'POST /api/admin/v1/centros-custo': ADMIN,
+  'PATCH /api/admin/v1/centros-custo/{id}': ADMIN,
+  'GET /api/admin/v1/parametros-fiscais': READ_FINANCE,
+  'POST /api/admin/v1/parametros-fiscais': ADMIN,
+  'GET /api/admin/v1/parametros-fiscais/{id}': READ_FINANCE,
+  'PUT /api/admin/v1/parametros-fiscais/{id}': ADMIN,
 };
 
 /** Todo caso de uso responde "não encontrado": aqui só importa quem chega até ele. */
 const useCases = new Proxy({}, { get: () => () => Promise.reject(notFound()) });
 
-const identity = {
+const services = {
   administration: useCases,
+  partners: useCases,
+  catalog: useCases,
   authentication: new Proxy(
     {
       // O token do teste é o nome do perfil.
@@ -58,12 +83,12 @@ const identity = {
     },
     { get: (own, name) => Reflect.get(own, name) ?? Reflect.get(useCases, name) },
   ),
-} as unknown as IdentityServices;
+} as unknown as ApiServices;
 
 let app: FastifyInstance;
 
 beforeAll(async () => {
-  app = createApp({ isReady: async () => true, identity, trustedProxies: 1 });
+  app = createApp({ isReady: async () => true, services, trustedProxies: 1 });
   await app.ready();
 });
 
@@ -101,7 +126,7 @@ describe('quem pode chamar cada rota', () => {
     const business = Object.keys(EXPECTED).filter((route) => !route.includes('/auth/'));
     for (const route of business) {
       const status = await statusOf(route, 'AUDITOR');
-      if (route.startsWith('GET ')) expect(status, route).not.toBe(403);
+      if (route.startsWith('GET ') && route !== CNPJ_LOOKUP) expect(status, route).not.toBe(403);
       else expect(status, route).toBe(403);
     }
   });

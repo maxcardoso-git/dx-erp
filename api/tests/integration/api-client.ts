@@ -4,6 +4,11 @@ import { generateSync } from 'otplib';
 import { createApp } from '../../src/bootstrap/app.js';
 import { createCompany } from '../../src/bootstrap/company.js';
 import { composeIdentity } from '../../src/bootstrap/identity.js';
+import { composeRegistries } from '../../src/bootstrap/registries.js';
+import {
+  simulatedCnpjLookup,
+  unavailableCnpjLookup,
+} from '../../src/modules/parties/adapters/outbound/cnpj-lookup.js';
 import { SYSTEM_PROFILES, type SystemProfile } from '../../src/shared/domain/access.js';
 import { createPrismaClient } from '../../src/shared/infrastructure/database.js';
 import { Worker } from '../../src/shared/infrastructure/queue.js';
@@ -40,6 +45,8 @@ export class ApiClient {
   readonly mails: Array<{ to: string; text: string }> = [];
   /** Quanto o relógio do Backend está adiantado, em milissegundos. */
   ahead = 0;
+  /** A consulta de CNPJ deixa de responder. */
+  cnpjDown = false;
   readonly #admin: Database;
   readonly #prisma: Database;
   readonly #worker: Worker;
@@ -58,7 +65,17 @@ export class ApiClient {
       appUrl: 'https://supply.test',
       now: () => this.now(),
     });
-    this.app = createApp({ isReady: async () => true, identity, trustedProxies: 1 });
+    const registries = composeRegistries({
+      prisma: this.#prisma,
+      cnpjLookup: {
+        find: (cnpj) => (this.cnpjDown ? unavailableCnpjLookup : simulatedCnpjLookup).find(cnpj),
+      },
+    });
+    this.app = createApp({
+      isReady: async () => true,
+      services: { ...identity, ...registries },
+      trustedProxies: 1,
+    });
     this.#worker = new Worker({ prisma: this.#prisma, jobs, onError: () => undefined });
   }
 

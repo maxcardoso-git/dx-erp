@@ -47,7 +47,7 @@ export class FinancialCatalog {
     const account: Account = { ...input, id: newId(), ativa: true };
     await this.#store.run(contextOf(principal, origin), async (repo) => {
       if (account.paiId !== null) {
-        const parent = await repo.findAccount(account.paiId);
+        const parent = await repo.findAccount(account.paiId, { lock: true });
         if (parent?.tipo !== 'SINTETICA') {
           throw new AppError('invalid', 'CONTA_PAI_INVALIDA', 'A conta acima precisa existir e ser sintética');
         }
