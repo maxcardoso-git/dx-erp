@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { breakingChanges } from '../../../scripts/check-openapi.js';
-import { createApp, type IdentityServices } from '../../../src/bootstrap/app.js';
+import { createApp, type ApiServices } from '../../../src/bootstrap/app.js';
 
 const string = { type: 'string' };
 
@@ -24,7 +24,7 @@ const object = (properties: object, required: string[] = []): object => ({ type:
 
 describe('OpenAPI', () => {
   it('o documento das rotas atuais é compatível com ele mesmo, e sem uma rota é barrado', async () => {
-    const app = createApp({ isReady: async () => true, identity: {} as IdentityServices });
+    const app = createApp({ isReady: async () => true, services: {} as ApiServices });
     await app.ready();
     const current = JSON.parse(JSON.stringify(app.swagger()));
     await app.close();

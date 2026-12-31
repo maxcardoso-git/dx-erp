@@ -3,6 +3,8 @@ import pg from 'pg';
 import { afterAll, afterEach, beforeAll, describe, expect, inject, it } from 'vitest';
 import { createApp } from '../../src/bootstrap/app.js';
 import { composeIdentity } from '../../src/bootstrap/identity.js';
+import { composeRegistries } from '../../src/bootstrap/registries.js';
+import { simulatedCnpjLookup } from '../../src/modules/parties/adapters/outbound/cnpj-lookup.js';
 import { createPrismaClient } from '../../src/shared/infrastructure/database.js';
 import { ApiClient, PASSWORD, sessionOf, type Company } from './api-client.js';
 
@@ -241,7 +243,8 @@ describe('banco parado (R1.4)', () => {
       masterKey: Buffer.alloc(32, 7),
       appUrl: 'https://supply.test',
     });
-    const app = createApp({ isReady: async () => false, identity });
+    const registries = composeRegistries({ prisma, cnpjLookup: simulatedCnpjLookup });
+    const app = createApp({ isReady: async () => false, services: { ...identity, ...registries } });
     const response = await app.inject({
       method: 'POST',
       url: '/api/auth/v1/login',

@@ -1,10 +1,14 @@
 import cookie from '@fastify/cookie';
 import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
+import { registerCatalogRoutes } from '../modules/catalog/adapters/inbound/catalog-routes.js';
+import type { FinancialCatalog } from '../modules/catalog/application/financial-catalog.js';
 import { registerIdentityAdminRoutes } from '../modules/identity/adapters/inbound/admin-routes.js';
 import { registerAuthRoutes } from '../modules/identity/adapters/inbound/auth-routes.js';
 import type { Authentication } from '../modules/identity/application/authentication.js';
 import type { UserAdministration } from '../modules/identity/application/user-administration.js';
+import { registerPartnerRoutes } from '../modules/parties/adapters/inbound/partner-routes.js';
+import type { PartnerRegistry } from '../modules/parties/application/partner-registry.js';
 import { newId } from '../shared/domain/ids.js';
 import { registerAccessControl, registerZod, type Authenticate } from '../shared/infrastructure/http.js';
 import { registerOpenApi } from '../shared/infrastructure/openapi.js';
@@ -15,16 +19,26 @@ export interface IdentityServices {
   administration: UserAdministration;
 }
 
+export interface RegistryServices {
+  partners: PartnerRegistry;
+  catalog: FinancialCatalog;
+}
+
+export type ApiServices = IdentityServices & RegistryServices;
+
 export interface AppDependencies {
   isReady: () => Promise<boolean>;
   logger?: FastifyServerOptions['logger'];
   /** Sem ele, só os sinais de vida e de pronto respondem. */
-  identity?: IdentityServices;
+  services?: ApiServices;
   /** Quantos proxies há na frente. O endereço de quem chama vem do cabeçalho que eles escrevem. */
   trustedProxies?: number;
 }
 
-function registerApi(app: FastifyInstance, { authentication, administration }: IdentityServices): void {
+function registerApi(
+  app: FastifyInstance,
+  { authentication, administration, partners, catalog }: ApiServices,
+): void {
   const authenticate: Authenticate = (token, origin) => authentication.authenticate(token, origin);
 
   void app.register(
@@ -42,9 +56,14 @@ function registerApi(app: FastifyInstance, { authentication, administration }: I
       await api.register(async (scope) => registerAuthRoutes(scope, authentication, authenticate), {
         prefix: '/auth/v1',
       });
-      await api.register(async (scope) => registerIdentityAdminRoutes(scope, administration), {
-        prefix: '/admin/v1',
-      });
+      await api.register(
+        async (scope) => {
+          registerIdentityAdminRoutes(scope, administration);
+          registerPartnerRoutes(scope, partners);
+          registerCatalogRoutes(scope, catalog);
+        },
+        { prefix: '/admin/v1' },
+      );
     },
     { prefix: '/api' },
   );
@@ -53,7 +72,7 @@ function registerApi(app: FastifyInstance, { authentication, administration }: I
 export function createApp({
   isReady,
   logger = false,
-  identity,
+  services,
   trustedProxies = 0,
 }: AppDependencies): FastifyInstance {
   const app = Fastify({
@@ -64,7 +83,7 @@ export function createApp({
   });
   registerProblemDetails(app);
   registerOpenApi(app);
-  if (identity) registerApi(app, identity);
+  if (services) registerApi(app, services);
 
   app.get('/healthz', async () => ({ status: 'ok' }));
 

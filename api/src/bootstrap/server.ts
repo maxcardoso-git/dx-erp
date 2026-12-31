@@ -1,3 +1,7 @@
+import {
+  simulatedCnpjLookup,
+  unavailableCnpjLookup,
+} from '../modules/parties/adapters/outbound/cnpj-lookup.js';
 import { createPrismaClient } from '../shared/infrastructure/database.js';
 import { createSmtpMailer } from '../shared/infrastructure/mailer.js';
 import { Worker } from '../shared/infrastructure/queue.js';
@@ -5,6 +9,7 @@ import { createReadinessCheck } from '../shared/infrastructure/readiness.js';
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
 import { composeIdentity } from './identity.js';
+import { composeRegistries } from './registries.js';
 
 const config = loadConfig(process.env);
 const prisma = createPrismaClient(config.DATABASE_URL);
@@ -14,10 +19,14 @@ const { jobs, ...identity } = composeIdentity({
   masterKey: config.MASTER_KEY,
   appUrl: config.APP_URL,
 });
+const registries = composeRegistries({
+  prisma,
+  cnpjLookup: config.AMBIENTE === 'producao' ? unavailableCnpjLookup : simulatedCnpjLookup,
+});
 const app = createApp({
   isReady: createReadinessCheck(async () => prisma.$queryRaw`SELECT 1`),
   logger: { level: config.LOG_LEVEL },
-  identity,
+  services: { ...identity, ...registries },
   trustedProxies: config.TRUSTED_PROXIES,
 });
 const worker = new Worker({
