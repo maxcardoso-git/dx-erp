@@ -23,6 +23,19 @@ const SEED: Record<string, string> = {
     (empresa_id, key, user_id, request_hash, response_code, response_body)
     VALUES ($1, 'chave', gen_random_uuid(), repeat('0', 64), 200, '{}')`,
   job: `INSERT INTO job (id, empresa_id, type, payload) VALUES (gen_random_uuid(), $1, 'teste', '{}')`,
+  usuario: `INSERT INTO usuario (id, empresa_id, nome, email)
+    VALUES ($1::uuid, $1::uuid, 'Pessoa Fictícia', $1::uuid::text || '@exemplo.test')`,
+  perfil: `INSERT INTO perfil (id, empresa_id, nome, exige_totp) VALUES ($1::uuid, $1::uuid, 'Teste', false)`,
+  perfil_permissao: `INSERT INTO perfil_permissao (empresa_id, perfil_id, permissao)
+    VALUES ($1::uuid, $1::uuid, 'teste')`,
+  usuario_perfil: `INSERT INTO usuario_perfil (empresa_id, usuario_id, perfil_id)
+    VALUES ($1::uuid, $1::uuid, $1::uuid)`,
+  sessao: `INSERT INTO sessao (id, empresa_id, usuario_id, familia, refresh_hash, expira_em)
+    VALUES (gen_random_uuid(), $1::uuid, $1::uuid, gen_random_uuid(), repeat(md5($1::uuid::text), 2), now())`,
+  convite: `INSERT INTO convite (id, empresa_id, usuario_id, expira_em)
+    VALUES (gen_random_uuid(), $1::uuid, $1::uuid, now())`,
+  codigo_recuperacao: `INSERT INTO codigo_recuperacao (id, empresa_id, usuario_id, hash)
+    VALUES (gen_random_uuid(), $1::uuid, $1::uuid, repeat('0', 64))`,
   lancamento_teste: `INSERT INTO lancamento_teste (id, empresa_id, competencia)
     VALUES (gen_random_uuid(), $1, '2026-01')`,
 };

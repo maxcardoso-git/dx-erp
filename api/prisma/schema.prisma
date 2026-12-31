@@ -32,6 +32,128 @@ enum StatusJob {
   FALHOU
 }
 
+enum StatusUsuario {
+  CONVIDADO
+  ATIVO
+  BLOQUEADO
+}
+
+enum EscopoTipo {
+  EMPRESA
+  CENTRO_CUSTO
+  CONTRATO
+  PROPRIO
+}
+
+/// O e-mail é único em todas as empresas: a entrada não pergunta a empresa.
+model Usuario {
+  id              String              @id @db.Uuid
+  empresaId       String              @map("empresa_id") @db.Uuid
+  nome            String
+  email           String              @unique
+  senhaHash       String?             @map("senha_hash")
+  /// Cifrado (AES-256-GCM).
+  totpSegredo     String?             @map("totp_segredo")
+  totpAtivo       Boolean             @default(false) @map("totp_ativo")
+  /// Último intervalo de 30 s aceito: o mesmo código não entra duas vezes.
+  totpUltimoPasso Int?                @map("totp_ultimo_passo")
+  status          StatusUsuario       @default(CONVIDADO)
+  falhasLogin     Int                 @default(0) @map("falhas_login")
+  bloqueadoAte    DateTime?           @map("bloqueado_ate") @db.Timestamptz
+  permsVersion    Int                 @default(1) @map("perms_version")
+  ultimoAcessoEm  DateTime?           @map("ultimo_acesso_em") @db.Timestamptz
+  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz
+  perfis          UsuarioPerfil[]
+  sessoes         Sessao[]
+  convites        Convite[]
+  codigos         CodigoRecuperacao[]
+
+  @@unique([empresaId, id])
+  @@map("usuario")
+}
+
+/// Perfil com chave é do sistema: as permissões dele ficam no código (shared/domain/access.ts).
+model Perfil {
+  id         String            @id @db.Uuid
+  empresaId  String            @map("empresa_id") @db.Uuid
+  nome       String
+  chave      String?
+  exigeTotp  Boolean           @map("exige_totp")
+  permissoes PerfilPermissao[]
+  usuarios   UsuarioPerfil[]
+
+  @@unique([empresaId, id])
+  @@unique([empresaId, nome])
+  @@unique([empresaId, chave])
+  @@map("perfil")
+}
+
+model PerfilPermissao {
+  empresaId String @map("empresa_id") @db.Uuid
+  perfilId  String @map("perfil_id") @db.Uuid
+  permissao String
+  perfil    Perfil @relation(fields: [empresaId, perfilId], references: [empresaId, id], onDelete: Cascade)
+
+  @@id([perfilId, permissao])
+  @@map("perfil_permissao")
+}
+
+model UsuarioPerfil {
+  empresaId  String     @map("empresa_id") @db.Uuid
+  usuarioId  String     @map("usuario_id") @db.Uuid
+  perfilId   String     @map("perfil_id") @db.Uuid
+  escopoTipo EscopoTipo @default(EMPRESA) @map("escopo_tipo")
+  escopoIds  String[]   @map("escopo_ids") @db.Uuid
+  usuario    Usuario    @relation(fields: [empresaId, usuarioId], references: [empresaId, id], onDelete: Cascade)
+  perfil     Perfil     @relation(fields: [empresaId, perfilId], references: [empresaId, id])
+
+  @@id([usuarioId, perfilId])
+  @@map("usuario_perfil")
+}
+
+/// Uma linha por token de renovação. A família é a sessão vista pela pessoa.
+model Sessao {
+  id          String    @id @db.Uuid
+  empresaId   String    @map("empresa_id") @db.Uuid
+  usuarioId   String    @map("usuario_id") @db.Uuid
+  familia     String    @db.Uuid
+  refreshHash String    @unique @map("refresh_hash") @db.Char(64)
+  ip          String?
+  userAgent   String?   @map("user_agent")
+  expiraEm    DateTime  @map("expira_em") @db.Timestamptz
+  revogadaEm  DateTime? @map("revogada_em") @db.Timestamptz
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  usuario     Usuario   @relation(fields: [empresaId, usuarioId], references: [empresaId, id], onDelete: Cascade)
+
+  @@index([usuarioId])
+  @@index([familia])
+  @@map("sessao")
+}
+
+model Convite {
+  id        String    @id @db.Uuid
+  empresaId String    @map("empresa_id") @db.Uuid
+  usuarioId String    @map("usuario_id") @db.Uuid
+  expiraEm  DateTime  @map("expira_em") @db.Timestamptz
+  usadoEm   DateTime? @map("usado_em") @db.Timestamptz
+  usuario   Usuario   @relation(fields: [empresaId, usuarioId], references: [empresaId, id], onDelete: Cascade)
+
+  @@index([usuarioId])
+  @@map("convite")
+}
+
+model CodigoRecuperacao {
+  id        String    @id @db.Uuid
+  empresaId String    @map("empresa_id") @db.Uuid
+  usuarioId String    @map("usuario_id") @db.Uuid
+  hash      String    @db.Char(64)
+  usadoEm   DateTime? @map("usado_em") @db.Timestamptz
+  usuario   Usuario   @relation(fields: [empresaId, usuarioId], references: [empresaId, id], onDelete: Cascade)
+
+  @@index([usuarioId])
+  @@map("codigo_recuperacao")
+}
+
 model Empresa {
   id               String           @id @db.Uuid
   razaoSocial      String           @map("razao_social")

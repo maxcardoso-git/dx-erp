@@ -1,17 +1,34 @@
 import { createPrismaClient } from '../shared/infrastructure/database.js';
+import { createSmtpMailer } from '../shared/infrastructure/mailer.js';
+import { Worker } from '../shared/infrastructure/queue.js';
 import { createReadinessCheck } from '../shared/infrastructure/readiness.js';
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
+import { composeIdentity } from './identity.js';
 
 const config = loadConfig(process.env);
 const prisma = createPrismaClient(config.DATABASE_URL);
+const { jobs, ...identity } = composeIdentity({
+  prisma,
+  mailer: createSmtpMailer(config.SMTP_URL, config.MAIL_FROM),
+  masterKey: config.MASTER_KEY,
+  appUrl: config.APP_URL,
+});
 const app = createApp({
   isReady: createReadinessCheck(async () => prisma.$queryRaw`SELECT 1`),
   logger: { level: config.LOG_LEVEL },
+  identity,
+  trustedProxies: config.TRUSTED_PROXIES,
+});
+const worker = new Worker({
+  prisma,
+  jobs,
+  onError: (info) => app.log.error(info, 'falha na fila'),
 });
 
 async function shutdown(): Promise<void> {
   await app.close();
+  await worker.stop();
   await prisma.$disconnect();
 }
 
@@ -20,3 +37,4 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
 }
 
 await app.listen({ host: '0.0.0.0', port: config.PORT });
+worker.start();

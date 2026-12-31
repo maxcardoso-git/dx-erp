@@ -1,12 +1,9 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient, type Prisma } from '../../generated/prisma/client.js';
+import type { AuditEntry, TenantContext } from '../application/request-context.js';
+import { newId } from '../domain/ids.js';
 
 export type Transaction = Prisma.TransactionClient;
-
-export interface TenantContext {
-  empresaId: string;
-  userId?: string;
-}
 
 export function createPrismaClient(connectionString: string, maxConnections = 20): PrismaClient {
   const adapter = new PrismaPg({
@@ -38,3 +35,27 @@ export function withTenant<T>(
     { maxWait: 2_000, timeout: 10_000 },
   );
 }
+
+/** Grava a auditoria na mesma transação da mudança. */
+export async function recordAudit(
+  tx: Transaction,
+  context: TenantContext,
+  entry: AuditEntry,
+): Promise<void> {
+  await tx.auditLog.create({
+    data: {
+      id: newId(),
+      empresaId: context.empresaId,
+      userId: context.userId ?? null,
+      ip: context.ip ?? null,
+      userAgent: context.userAgent ?? null,
+      requestId: context.requestId ?? null,
+      action: entry.action,
+      entity: entry.entity,
+      entityId: entry.entityId ?? null,
+      ...(entry.before && { before: entry.before as Prisma.InputJsonObject }),
+      ...(entry.after && { after: entry.after as Prisma.InputJsonObject }),
+    },
+  });
+}
+

@@ -1,14 +1,65 @@
+import cookie from '@fastify/cookie';
+import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
+import { registerIdentityAdminRoutes } from '../modules/identity/adapters/inbound/admin-routes.js';
+import { registerAuthRoutes } from '../modules/identity/adapters/inbound/auth-routes.js';
+import type { Authentication } from '../modules/identity/application/authentication.js';
+import type { UserAdministration } from '../modules/identity/application/user-administration.js';
+import { newId } from '../shared/domain/ids.js';
+import { registerAccessControl, registerZod, type Authenticate } from '../shared/infrastructure/http.js';
+import { registerOpenApi } from '../shared/infrastructure/openapi.js';
 import { registerProblemDetails, sendProblem } from '../shared/infrastructure/problem-details.js';
+
+export interface IdentityServices {
+  authentication: Authentication;
+  administration: UserAdministration;
+}
 
 export interface AppDependencies {
   isReady: () => Promise<boolean>;
   logger?: FastifyServerOptions['logger'];
+  /** Sem ele, só os sinais de vida e de pronto respondem. */
+  identity?: IdentityServices;
+  /** Quantos proxies há na frente. O endereço de quem chama vem do cabeçalho que eles escrevem. */
+  trustedProxies?: number;
 }
 
-export function createApp({ isReady, logger = false }: AppDependencies): FastifyInstance {
-  const app = Fastify({ logger });
+function registerApi(app: FastifyInstance, { authentication, administration }: IdentityServices): void {
+  const authenticate: Authenticate = (token, origin) => authentication.authenticate(token, origin);
+
+  void app.register(
+    async (api) => {
+      registerZod(api);
+      registerAccessControl(api, authenticate);
+      await api.register(cookie);
+      await api.register(rateLimit, {
+        max: 300,
+        timeWindow: '1 minute',
+        // Depois de saber quem é: um escritório inteiro pode sair pelo mesmo endereço.
+        hook: 'preHandler',
+        keyGenerator: (request) => request.principal?.usuarioId ?? request.ip,
+      });
+      await api.register(async (scope) => registerAuthRoutes(scope, authentication, authenticate), {
+        prefix: '/auth/v1',
+      });
+      await api.register(async (scope) => registerIdentityAdminRoutes(scope, administration), {
+        prefix: '/admin/v1',
+      });
+    },
+    { prefix: '/api' },
+  );
+}
+
+export function createApp({
+  isReady,
+  logger = false,
+  identity,
+  trustedProxies = 0,
+}: AppDependencies): FastifyInstance {
+  const app = Fastify({ logger, trustProxy: trustedProxies, genReqId: () => newId() });
   registerProblemDetails(app);
+  registerOpenApi(app);
+  if (identity) registerApi(app, identity);
 
   app.get('/healthz', async () => ({ status: 'ok' }));
 
