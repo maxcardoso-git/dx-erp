@@ -4,6 +4,7 @@ import { createSecrets } from '../../src/shared/infrastructure/secrets.js';
 import { ApiClient, type Company, type Person } from './api-client.js';
 
 const CPF = '52998224725';
+const EMAIL_KEY = 'pagamentos@fornecedor.test';
 const ACCOUNT = { banco: '001', agencia: '1234-5', numero: '987654321-0', tipo: 'CORRENTE' };
 
 let api: ApiClient;
@@ -82,6 +83,20 @@ describe('troca de dados bancários (R12)', () => {
     expect((await change(1, { codigo, chave_pix: wrongKey })).json().code).toBe('TITULARIDADE_DIVERGENTE');
     expect((await change(7, { codigo })).json().code).toBe('CONFLITO_VERSAO');
     expect((await change(1, { codigo })).statusCode).toBe(200);
+  });
+
+  it.each(['FORNECEDOR', 'PJ'])('%s não recebe por chave PIX que é um CPF', async (papel) => {
+    const created = await call('POST', '/fornecedores', company.admin, {
+      cnpj: '99888777000161',
+      razao_social: 'Outro Fictício Ltda',
+      regime_tributario: 'SIMPLES_NACIONAL',
+      papel,
+    });
+    expect(created.statusCode).toBe(201);
+    path = `/fornecedores/${created.json().id}/dados-bancarios`;
+    const response = await change(1, { conta: undefined, chave_pix: { tipo: 'CPF', chave: CPF } });
+    expect(response.statusCode).toBe(422);
+    expect((await call('GET', path, finance)).json().situacao).toBe('SEM_DADOS');
   });
 
   it('avisa os Administradores por e-mail, sem os dados (R12.1)', async () => {
@@ -166,15 +181,15 @@ describe('dados cifrados no banco', () => {
   const stored = async () =>
     (await admin.query('SELECT to_jsonb(p) AS linha FROM parceiro p WHERE id = $1', [supplierId])).rows[0].linha;
 
-  it('CPF e conta não aparecem no cadastro nem na auditoria', async () => {
-    await change(1, { chave_pix: { tipo: 'CPF', chave: CPF } });
+  it('conta e chave PIX não aparecem no cadastro nem na auditoria', async () => {
+    await change(1, { chave_pix: { tipo: 'EMAIL', chave: EMAIL_KEY } });
     const audit = await admin.query('SELECT before, after FROM audit_log WHERE entity_id = $1', [supplierId]);
     expect(audit.rows).toContainEqual({
       before: null,
-      after: { conta: { banco: '001', agencia: '1234-5', final: '-0' }, chavePix: { tipo: 'CPF' } },
+      after: { conta: { banco: '001', agencia: '1234-5', final: '-0' }, chavePix: { tipo: 'EMAIL' } },
     });
     const text = JSON.stringify([await stored(), audit.rows]);
-    expect(text).not.toContain(CPF);
+    expect(text).not.toContain(EMAIL_KEY);
     expect(text).not.toContain('987654321');
     const list = await call('GET', '/fornecedores', finance);
     expect(list.body).not.toContain('banco');
