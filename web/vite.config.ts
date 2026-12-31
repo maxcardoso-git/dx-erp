@@ -6,6 +6,8 @@ const backend = process.env['BACKEND_URL'] ?? 'http://localhost:3000';
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // Fonte embutida no CSS seria barrada pela CSP do nginx.
+  build: { assetsInlineLimit: 0 },
   server: { proxy: { '/api': backend, '/readyz': backend } },
   test: {
     environment: 'jsdom',

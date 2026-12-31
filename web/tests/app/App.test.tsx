@@ -1,7 +1,9 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../src/app/App';
+
+beforeEach(() => window.history.replaceState(null, '', '/situacao'));
 
 const ready = (): Response => Response.json({ status: 'ready' });
 const notReady = (): Response =>
@@ -46,7 +48,7 @@ describe('situação do sistema', () => {
   it('durante a verificação, anuncia o estado e ignora novos cliques', async () => {
     const fetchMock = stubFetch(() => new Promise<Response>(() => {}));
     render(<App />);
-    expect(screen.getByRole('status')).toHaveTextContent('Verificando o sistema…');
+    expect(await screen.findByRole('status')).toHaveTextContent('Verificando o sistema…');
     await userEvent.click(screen.getByRole('button', { name: 'Verificando…' }));
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -56,9 +58,10 @@ describe('tema', () => {
   it('começa claro, muda para escuro e guarda a escolha', async () => {
     stubFetch(ready);
     render(<App />);
+    const choice = await screen.findByLabelText('Tema');
     expect(document.documentElement).toHaveAttribute('data-theme', 'light');
 
-    await userEvent.selectOptions(screen.getByLabelText('Tema'), 'Escuro');
+    await userEvent.selectOptions(choice, 'Escuro');
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
     expect(localStorage.getItem('supply:tema')).toBe('escuro');
     await screen.findByText('O sistema está pronto');
