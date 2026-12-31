@@ -1,5 +1,5 @@
 import type { AuditEntry, TenantContext } from '../../../../shared/application/request-context.js';
-import type { Permission, ScopeType, SystemProfile } from '../../../../shared/domain/access.js';
+import type { ScopeType } from '../../../../shared/domain/access.js';
 import type { Profile, User } from '../../domain/user.js';
 
 export interface Located {

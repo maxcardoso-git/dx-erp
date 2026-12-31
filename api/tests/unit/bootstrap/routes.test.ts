@@ -1,0 +1,137 @@
+import { randomUUID } from 'node:crypto';
+import type { FastifyInstance } from 'fastify';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createApp, type IdentityServices } from '../../../src/bootstrap/app.js';
+import { SYSTEM_PROFILES, systemProfilePermissions, type SystemProfile } from '../../../src/shared/domain/access.js';
+import { notFound } from '../../../src/shared/domain/errors.js';
+import { registerAccessControl } from '../../../src/shared/infrastructure/http.js';
+
+const ALL = Object.keys(SYSTEM_PROFILES) as SystemProfile[];
+const READ_ADMIN: SystemProfile[] = ['ADMINISTRADOR', 'AUDITOR'];
+const ADMIN: SystemProfile[] = ['ADMINISTRADOR'];
+
+/** Quem pode chamar cada rota. Rota nova sem linha aqui faz o teste falhar. */
+const EXPECTED: Record<string, SystemProfile[] | 'public'> = {
+  'POST /api/auth/v1/login': 'public',
+  'POST /api/auth/v1/refresh': 'public',
+  'POST /api/auth/v1/logout': 'public',
+  'POST /api/auth/v1/convites/aceitar': 'public',
+  'POST /api/auth/v1/2fa/setup': 'public',
+  'POST /api/auth/v1/2fa/confirm': 'public',
+  'GET /api/auth/v1/me': ALL,
+  'GET /api/auth/v1/sessoes': ALL,
+  'DELETE /api/auth/v1/sessoes/{id}': ALL,
+  'GET /api/admin/v1/usuarios': READ_ADMIN,
+  'POST /api/admin/v1/usuarios': ADMIN,
+  'GET /api/admin/v1/usuarios/{id}': READ_ADMIN,
+  'PATCH /api/admin/v1/usuarios/{id}': ADMIN,
+  'POST /api/admin/v1/usuarios/{id}/reenviar-convite': ADMIN,
+  'POST /api/admin/v1/usuarios/{id}/bloquear': ADMIN,
+  'POST /api/admin/v1/usuarios/{id}/desbloquear': ADMIN,
+  'POST /api/admin/v1/usuarios/{id}/redefinir-2fa': ADMIN,
+  'GET /api/admin/v1/usuarios/{id}/sessoes': READ_ADMIN,
+  'DELETE /api/admin/v1/usuarios/{id}/sessoes': ADMIN,
+  'GET /api/admin/v1/perfis': READ_ADMIN,
+  'POST /api/admin/v1/perfis': ADMIN,
+  'PUT /api/admin/v1/perfis/{id}': ADMIN,
+  'GET /api/admin/v1/permissoes': READ_ADMIN,
+};
+
+/** Todo caso de uso responde "não encontrado": aqui só importa quem chega até ele. */
+const useCases = new Proxy({}, { get: () => () => Promise.reject(notFound()) });
+
+const identity = {
+  administration: useCases,
+  authentication: new Proxy(
+    {
+      // O token do teste é o nome do perfil.
+      authenticate: async (perfil: SystemProfile) => ({
+        usuarioId: perfil,
+        empresaId: randomUUID(),
+        sessaoId: randomUUID(),
+        grants: systemProfilePermissions(perfil).map((permissao) => ({
+          permissao,
+          escopoTipo: 'EMPRESA',
+          escopoIds: [],
+        })),
+      }),
+    },
+    { get: (own, name) => Reflect.get(own, name) ?? Reflect.get(useCases, name) },
+  ),
+} as unknown as IdentityServices;
+
+let app: FastifyInstance;
+
+beforeAll(async () => {
+  app = createApp({ isReady: async () => true, identity, trustedProxies: 1 });
+  await app.ready();
+});
+
+afterAll(() => app.close());
+
+async function statusOf(route: string, token?: string): Promise<number> {
+  const [method, url = ''] = route.split(' ');
+  const response = await app.inject({
+    method: method as 'GET',
+    url: url.replaceAll(/\{\w+\}/g, randomUUID()),
+    headers: token ? { authorization: `Bearer ${token}` } : {},
+  });
+  return response.statusCode;
+}
+
+describe('quem pode chamar cada rota', () => {
+  it('toda rota da API está na lista deste teste', () => {
+    const { paths = {} } = app.swagger() as { paths?: Record<string, object> };
+    const routes = Object.entries(paths).flatMap(([path, operations]) =>
+      Object.keys(operations).map((method) => `${method.toUpperCase()} ${path}`),
+    );
+    expect(routes.toSorted()).toEqual(Object.keys(EXPECTED).toSorted());
+  });
+
+  it.each(Object.entries(EXPECTED).filter(([, who]) => who !== 'public'))('%s', async (route, who) => {
+    expect(await statusOf(route)).toBe(401);
+    for (const perfil of ALL) {
+      const status = await statusOf(route, perfil);
+      if (who.includes(perfil)) expect([200, 404, 422], perfil).toContain(status);
+      else expect(status, perfil).toBe(403);
+    }
+  });
+
+  it('o auditor consulta tudo e não grava nada da empresa (R4.3)', async () => {
+    const business = Object.keys(EXPECTED).filter((route) => !route.includes('/auth/'));
+    for (const route of business) {
+      const status = await statusOf(route, 'AUDITOR');
+      if (route.startsWith('GET ')) expect(status, route).not.toBe(403);
+      else expect(status, route).toBe(403);
+    }
+  });
+
+  it('rota que não diz quem pode chamá-la impede o início', () => {
+    const guarded = createApp({ isReady: async () => true });
+    registerAccessControl(guarded, async () => Promise.reject(notFound()));
+    expect(() => guarded.get('/api/solta', async () => 'aberta')).toThrow('não declara "access"');
+  });
+});
+
+describe('limite de acessos', () => {
+  const login = (address: string) =>
+    app.inject({
+      method: 'POST',
+      url: '/api/auth/v1/login',
+      headers: { 'x-forwarded-for': address },
+      payload: { email: 'a@empresa.test', senha: 'qualquer' },
+    });
+
+  it('a 11ª entrada no mesmo minuto recebe 429, e outro endereço continua entrando', async () => {
+    for (let attempt = 0; attempt < 10; attempt += 1) expect((await login('10.0.0.1')).statusCode).toBe(404);
+    const blocked = await login('10.0.0.1');
+    expect(blocked.statusCode).toBe(429);
+    expect(blocked.json().code).toBe('LIMITE_EXCEDIDO');
+    expect((await login('10.0.0.2')).statusCode).toBe(404);
+  });
+
+  it('um endereço inventado no cabeçalho não escapa do limite', async () => {
+    for (let attempt = 0; attempt < 10; attempt += 1) await login(`10.9.9.${attempt}, 10.0.0.3`);
+    expect((await login('10.9.9.99, 10.0.0.3')).statusCode).toBe(429);
+  });
+});

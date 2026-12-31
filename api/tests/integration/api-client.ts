@@ -1,0 +1,173 @@
+import { randomInt } from 'node:crypto';
+import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
+import { generateSync } from 'otplib';
+import { createApp } from '../../src/bootstrap/app.js';
+import { createCompany } from '../../src/bootstrap/company.js';
+import { composeIdentity } from '../../src/bootstrap/identity.js';
+import { SYSTEM_PROFILES, type SystemProfile } from '../../src/shared/domain/access.js';
+import { createPrismaClient } from '../../src/shared/infrastructure/database.js';
+import { Worker } from '../../src/shared/infrastructure/queue.js';
+
+export const PASSWORD = 'cavalo certo bateria grampo';
+
+export interface Session {
+  accessToken: string;
+  refreshToken: string;
+}
+
+export interface Person {
+  email: string;
+  usuarioId: string;
+  /** Só nos perfis que exigem o segundo fator. */
+  segredo?: string;
+  session: Session;
+}
+
+export interface Company {
+  empresaId: string;
+  admin: Person;
+}
+
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+type Database = ReturnType<typeof createPrismaClient>;
+
+/** Um endereço por pedido: o limite por endereço tem o próprio teste. */
+const anyAddress = (): string => `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`;
+
+/** O Backend inteiro sobre o banco de teste, com caixa de e-mail e relógio do teste. */
+export class ApiClient {
+  readonly app: FastifyInstance;
+  readonly mails: Array<{ to: string; text: string }> = [];
+  /** Quanto o relógio do Backend está adiantado, em milissegundos. */
+  ahead = 0;
+  readonly #admin: Database;
+  readonly #prisma: Database;
+  readonly #worker: Worker;
+
+  constructor(adminUrl: string, appUrl: string) {
+    this.#admin = createPrismaClient(adminUrl, 1);
+    this.#prisma = createPrismaClient(appUrl, 8);
+    const { jobs, ...identity } = composeIdentity({
+      prisma: this.#prisma,
+      mailer: {
+        send: async ({ to, text }) => {
+          this.mails.push({ to, text });
+        },
+      },
+      masterKey: Buffer.alloc(32, 7),
+      appUrl: 'https://supply.test',
+      now: () => this.now(),
+    });
+    this.app = createApp({ isReady: async () => true, identity, trustedProxies: 1 });
+    this.#worker = new Worker({ prisma: this.#prisma, jobs, onError: () => undefined });
+  }
+
+  now(): Date {
+    return new Date(Date.now() + this.ahead);
+  }
+
+  async close(): Promise<void> {
+    await this.app.close();
+    await this.#prisma.$disconnect();
+    await this.#admin.$disconnect();
+  }
+
+  call(
+    method: Method,
+    url: string,
+    options: { token?: string; body?: object; headers?: Record<string, string> } = {},
+  ): Promise<LightMyRequestResponse> {
+    return this.app.inject({
+      method,
+      url: `/api${url}`,
+      headers: {
+        'x-forwarded-for': anyAddress(),
+        ...(options.token && { authorization: `Bearer ${options.token}` }),
+        ...options.headers,
+      },
+      ...(options.body && { payload: options.body }),
+    });
+  }
+
+  login(email: string, senha = PASSWORD, codigo?: string): Promise<LightMyRequestResponse> {
+    return this.call('POST', '/auth/v1/login', { body: { email, senha, ...(codigo && { codigo }) } });
+  }
+
+  refresh(current: string): Promise<LightMyRequestResponse> {
+    return this.call('POST', '/auth/v1/refresh', {
+      headers: { 'x-csrf': '1', cookie: `__Secure-rt=${current}` },
+    });
+  }
+
+  code(segredo: string): string {
+    return generateSync({ secret: segredo, epoch: Math.floor(this.now().getTime() / 1000) });
+  }
+
+  /** O convite que chegou por e-mail, como a tela o lê do endereço. */
+  async inviteFor(email: string): Promise<string> {
+    await this.#worker.runOnce();
+    const mail = this.mails.findLast(({ to }) => to === email);
+    const invite = /\/convite#(\S+)/.exec(mail?.text ?? '')?.[1];
+    if (!invite) throw new Error(`Nenhum convite chegou a ${email}`);
+    return invite;
+  }
+
+  accept(convite: string): Promise<LightMyRequestResponse> {
+    return this.call('POST', '/auth/v1/convites/aceitar', {
+      body: { convite, nome: 'Pessoa Fictícia', senha: PASSWORD },
+    });
+  }
+
+  async createCompany(): Promise<Company> {
+    const digits = String(randomInt(1e12, 1e13)).padStart(14, '9');
+    const email = `admin${digits}@empresa.test`;
+    const empresaId = await createCompany(this.#admin, {
+      razaoSocial: `Empresa Fictícia ${digits}`,
+      cnpj: digits,
+      regimeTributario: 'LUCRO_PRESUMIDO',
+      admin: { nome: 'Administração Fictícia', email },
+    });
+    return { empresaId, admin: await this.#enter(email) };
+  }
+
+  async invite(company: Company, perfil: SystemProfile): Promise<string> {
+    const token = company.admin.session.accessToken;
+    const { items } = (await this.call('GET', '/admin/v1/perfis', { token })).json();
+    const found = items.find((item: { nome: string }) => item.nome === SYSTEM_PROFILES[perfil].nome);
+    const email = `${perfil.toLowerCase()}${randomInt(1e12)}@empresa.test`;
+    const response = await this.call('POST', '/admin/v1/usuarios', {
+      token,
+      body: { nome: 'Pessoa Fictícia', email, perfis: [{ perfil_id: found.id }] },
+    });
+    if (response.statusCode !== 201) throw new Error(response.body);
+    return email;
+  }
+
+  async createPerson(company: Company, perfil: SystemProfile): Promise<Person> {
+    return this.#enter(await this.invite(company, perfil));
+  }
+
+  /** Aceita o convite, configura o segundo fator quando o perfil exige e entra. */
+  async #enter(email: string): Promise<Person> {
+    await this.accept(await this.inviteFor(email));
+    let response = await this.login(email);
+    let segredo = '';
+    if (response.json().status === 'configurar_segundo_fator') {
+      const { token_configuracao } = response.json();
+      const setup = await this.call('POST', '/auth/v1/2fa/setup', { body: { token_configuracao } });
+      segredo = setup.json().segredo;
+      response = await this.call('POST', '/auth/v1/2fa/confirm', {
+        body: { token_configuracao, codigo: this.code(segredo) },
+      });
+    }
+    const session = sessionOf(response);
+    const me = await this.call('GET', '/auth/v1/me', { token: session.accessToken });
+    return { email, usuarioId: me.json().usuario.id, session, ...(segredo && { segredo }) };
+  }
+}
+
+export function sessionOf(response: LightMyRequestResponse): Session {
+  const cookie = response.cookies.find(({ name }) => name === '__Secure-rt');
+  if (response.statusCode !== 200 || !cookie) throw new Error(`Sem sessão: ${response.body}`);
+  return { accessToken: response.json().access_token, refreshToken: cookie.value };
+}

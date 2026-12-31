@@ -3,24 +3,36 @@
 ## Primeira vez
 
 1. `npm install` e guarde o `package-lock.json` gerado no repositório.
-2. Crie um arquivo `.env`, que não vai para o repositório, com três variáveis:
+2. Crie um arquivo `.env`, que não vai para o repositório, com quatro variáveis:
    - `POSTGRES_PASSWORD`: senha do dono do banco local. Gere com `openssl rand -hex 24`.
    - `APP_DB_PASSWORD`: senha do papel `app_user`. Gere outra, do mesmo modo.
+   - `MASTER_KEY`: chave dos dados cifrados, dos convites e das sessões. Gere com `openssl rand -base64 32`.
    - `WEB_CONTEXT`: pasta do código da Web. Sem ela, vale `../web`.
-3. `docker compose up --build -d` sobe banco, migração, Backend e Web em http://localhost:8080.
+3. `docker compose up --build -d` sobe banco, migração, caixa de e-mail de teste, Backend e Web em http://localhost:8080.
+4. Crie a empresa e o convite do primeiro administrador, que chega em http://localhost:8025:
+
+```sh
+docker compose run --rm \
+  -e EMPRESA_RAZAO_SOCIAL='Empresa Fictícia' -e EMPRESA_CNPJ=99999999999999 -e EMPRESA_REGIME=LUCRO_PRESUMIDO \
+  -e ADMIN_NOME='Administração Fictícia' -e ADMIN_EMAIL=admin@empresa.test \
+  migrate node dist/bootstrap/create-company.js
+```
 
 ## Verificações para o CI
 
 | Comando | O que barra |
 | --- | --- |
 | `npm run check` | Importação proibida, ponto flutuante nas regras, erro de tipo e teste unitário |
-| `npm run test:integration` | Falha de isolamento, auditoria ou período; precisa de `TEST_DATABASE_ADMIN_URL` |
+| `npm run test:integration` | Falha de isolamento, auditoria, período, fila ou acesso; precisa de `TEST_DATABASE_ADMIN_URL` |
+| `npm run check:openapi -- em-uso.json novo.json` | Mudança da API que quebra quem já a usa |
 | `npm run scan:secrets` | Senha ou chave no código |
 | `npm run scan:image -- supply-backend:local` | Falha crítica na imagem; vale também para `supply-web:local` |
 
 `TEST_DATABASE_ADMIN_URL` aponta para um PostgreSQL 18 com um usuário administrador. O teste apaga e recria só o banco `supply_test` e o papel `app_user_test`. Com o ambiente local no ar:
 
 `TEST_DATABASE_ADMIN_URL=postgresql://postgres:SENHA@localhost:5432/postgres npm run test:integration`
+
+Os dois arquivos do OpenAPI saem de `npm run --silent openapi > arquivo.json`, depois de `npm run build`: um no código em uso, outro no código novo.
 
 ## Pastas
 
@@ -29,4 +41,19 @@
 
 ## Banco fora do ambiente local
 
-A migração usa `DATABASE_MIGRATION_URL`, com o dono das tabelas. O Backend usa `DATABASE_URL`, com o papel `app_user`. A migração cria esse papel sem acesso; quem instala define a senha com `ALTER ROLE app_user LOGIN PASSWORD ...`.
+A migração usa `DATABASE_MIGRATION_URL`, com o dono das tabelas. O Backend usa `DATABASE_URL`, com o papel `app_user`. A migração cria esse papel sem acesso; quem instala define a senha com `ALTER ROLE app_user LOGIN PASSWORD ...`. Quem migra precisa ser superusuário ou ter `BYPASSRLS`: sem isso, a entrada não encontra as contas.
+
+## Configuração do Backend
+
+O Backend não inicia se faltar uma obrigatória.
+
+| Variável | Valor |
+| --- | --- |
+| `AMBIENTE` | `local`, `homologacao` ou `producao` |
+| `DATABASE_URL` | Acesso do papel `app_user` |
+| `MASTER_KEY` | 32 bytes em base64, uma por ambiente. Guarde fora do banco e da cópia: sem ela, os dados cifrados se perdem |
+| `APP_URL` | Endereço que as pessoas abrem. Fora do ambiente local, exige HTTPS |
+| `SMTP_URL` | Em homologação, só a caixa de teste: `smtp://mailpit:1025` |
+| `MAIL_FROM` | Remetente dos e-mails |
+| `TRUSTED_PROXIES` | Servidores na frente do Backend. O padrão é 1, a Web. Use 2 quando um servidor de entrada faz o HTTPS e escreve `X-Forwarded-For`. Um número maior que o real deixa forjar o endereço de quem chama |
+| `PORT`, `LOG_LEVEL` | Opcionais: 3000 e `info` |
