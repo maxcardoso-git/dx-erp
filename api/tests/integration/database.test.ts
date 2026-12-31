@@ -36,6 +36,14 @@ const SEED: Record<string, string> = {
     VALUES (gen_random_uuid(), $1::uuid, $1::uuid, now())`,
   codigo_recuperacao: `INSERT INTO codigo_recuperacao (id, empresa_id, usuario_id, hash)
     VALUES (gen_random_uuid(), $1::uuid, $1::uuid, repeat('0', 64))`,
+  parceiro: `INSERT INTO parceiro (id, empresa_id, papeis, razao_social, documento, updated_at)
+    VALUES ($1::uuid, $1::uuid, '{CLIENTE}', 'Cliente Fictício', '00000000000000', now())`,
+  plano_conta: `INSERT INTO plano_conta (id, empresa_id, codigo, nome, tipo, linha_dre)
+    VALUES ($1::uuid, $1::uuid, '1', 'Receitas', 'SINTETICA', 'RECEITA_BRUTA')`,
+  centro_custo: `INSERT INTO centro_custo (id, empresa_id, codigo, nome)
+    VALUES ($1::uuid, $1::uuid, 'ADM', 'Administração')`,
+  parametro_fiscal: `INSERT INTO parametro_fiscal (id, empresa_id, tributo, aliquota, vigencia_inicio)
+    VALUES ($1::uuid, $1::uuid, 'ISS', 0.05, '2026-01-01')`,
   lancamento_teste: `INSERT INTO lancamento_teste (id, empresa_id, competencia)
     VALUES (gen_random_uuid(), $1, '2026-01')`,
 };

@@ -23,6 +23,19 @@ const CATALOG = {
   'identity:perfil:read': ['ADMINISTRADOR'],
   'identity:perfil:admin': ['ADMINISTRADOR'],
   'identity:sessao:admin': ['ADMINISTRADOR'],
+  'parties:parceiro:create': ['ADMINISTRADOR'],
+  'parties:cliente:read': ['ADMINISTRADOR', 'FINANCEIRO', 'COMERCIAL'],
+  'parties:cliente:create': ['ADMINISTRADOR'],
+  'parties:cliente:update': ['ADMINISTRADOR'],
+  'parties:fornecedor:read': ['ADMINISTRADOR', 'FINANCEIRO', 'COMPRAS'],
+  'parties:fornecedor:create': ['ADMINISTRADOR'],
+  'parties:fornecedor:update': ['ADMINISTRADOR'],
+  'catalog:plano:read': ['ADMINISTRADOR', 'FINANCEIRO'],
+  'catalog:plano:admin': ['ADMINISTRADOR'],
+  'catalog:taxonomia:read': ['ADMINISTRADOR', 'FINANCEIRO', 'COMERCIAL', 'COMPRAS'],
+  'catalog:taxonomia:admin': ['ADMINISTRADOR'],
+  'catalog:fiscal:read': ['ADMINISTRADOR', 'FINANCEIRO'],
+  'catalog:fiscal:admin': ['ADMINISTRADOR'],
 } as const satisfies Record<string, readonly SystemProfile[]>;
 
 export type Permission = keyof typeof CATALOG;

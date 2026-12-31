@@ -7,6 +7,7 @@ import {
   withTenant,
   type Transaction,
 } from '../../../../shared/infrastructure/database.js';
+import { isUniqueViolation } from '../../../../shared/infrastructure/database-errors.js';
 import { enqueue } from '../../../../shared/infrastructure/queue.js';
 import type { IdentityRepository, IdentityStore, Located } from '../../application/ports/identity.js';
 import { profilePermissions, type Profile, type User } from '../../domain/user.js';
@@ -35,10 +36,6 @@ function toUser({ perfis, createdAt: _createdAt, ...user }: UserRow): User {
       escopoIds,
     })),
   };
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  return (error as { code?: unknown } | null)?.code === 'P2002';
 }
 
 export function createRepository(tx: Transaction, context: TenantContext): IdentityRepository {
