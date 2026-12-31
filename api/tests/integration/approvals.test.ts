@@ -3,6 +3,7 @@ import type { LightMyRequestResponse } from 'fastify';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, describe, expect, inject, it } from 'vitest';
 import type { Submission } from '../../src/modules/approvals/application/ports/approvals.js';
+import { DOCUMENT_TYPES } from '../../src/modules/approvals/domain/approval.js';
 import { ApiClient, type Company, type Person } from './api-client.js';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -176,6 +177,19 @@ describe('valor e níveis', () => {
     expectRefusal(await rules('POST', '', { ...body, faixa_min: '100' }), 409, 'FAIXA_SOBREPOSTA');
     expectRefusal(await rules('PUT', `/${id}`, body, other), 404, 'NAO_ENCONTRADO');
   });
+});
+
+it('a alçada provisória cobre todo documento: até R$ 5.000,00 e acima, com 48 horas', async () => {
+  const created = await api.createCompany({ alcadaProvisoria: true });
+  const response = await api.call('GET', '/admin/v1/alcadas', { token: created.admin.session.accessToken });
+  const items: Array<{ tipo_documento: string }> = response.json().items;
+  const rulesOf = (type: string) => items.filter((item) => item.tipo_documento === type);
+  for (const type of DOCUMENT_TYPES) {
+    expect(rulesOf(type), type).toMatchObject([
+      { faixa_min: '0.00', faixa_max: '5000.00', niveis: [FINANCE_LEVEL], prazo_horas: 48 },
+      { faixa_min: '5000.01', faixa_max: null, niveis: [FINANCE_LEVEL, ADMIN_LEVEL], prazo_horas: 48 },
+    ]);
+  }
 });
 
 describe('mudança do conteúdo', () => {

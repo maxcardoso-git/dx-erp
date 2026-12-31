@@ -57,6 +57,12 @@ const toRequest = (row: Prisma.SolicitacaoAprovacaoGetPayload<object>): Approval
   version: row.version,
 });
 
+export async function insertRules(tx: Transaction, empresaId: string, rules: ApprovalRule[]): Promise<void> {
+  await tx.regraAlcada.createMany({
+    data: rules.map(({ niveis, ...rule }) => ({ ...rule, niveis: toJson(niveis), empresaId })),
+  });
+}
+
 function createRepository(
   tx: Transaction,
   context: TenantContext,
@@ -76,9 +82,7 @@ function createRepository(
       const lock = `regra_alcada:${empresaId}`;
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lock}, 0))`;
     },
-    async createRule({ niveis, ...rule }) {
-      await tx.regraAlcada.create({ data: { ...rule, niveis: toJson(niveis), empresaId } });
-    },
+    createRule: (rule) => insertRules(tx, empresaId, [rule]),
     async updateRule({ id, niveis, ...rule }) {
       await tx.regraAlcada.update({ where: { id }, data: { ...rule, niveis: toJson(niveis) } });
     },

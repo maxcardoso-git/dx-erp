@@ -155,7 +155,7 @@ export class ApiClient {
     });
   }
 
-  async createCompany(): Promise<Company> {
+  async createCompany(options: { alcadaProvisoria?: boolean } = {}): Promise<Company> {
     const digits = String(randomInt(1e12, 1e13)).padStart(14, '9');
     const email = `admin${digits}@empresa.test`;
     const empresaId = await createCompany(this.#admin, {
@@ -163,6 +163,7 @@ export class ApiClient {
       cnpj: digits,
       regimeTributario: 'LUCRO_PRESUMIDO',
       admin: { nome: 'Administração Fictícia', email },
+      ...options,
     });
     return { empresaId, admin: await this.#enter(email) };
   }
