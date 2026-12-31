@@ -1,6 +1,12 @@
 import cookie from '@fastify/cookie';
 import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
+import {
+  registerApprovalRequestRoutes,
+  registerApprovalRuleRoutes,
+} from '../modules/approvals/adapters/inbound/approval-routes.js';
+import type { ApprovalRequests } from '../modules/approvals/application/approval-requests.js';
+import type { ApprovalRules } from '../modules/approvals/application/approval-rules.js';
 import { registerCatalogRoutes } from '../modules/catalog/adapters/inbound/catalog-routes.js';
 import type { FinancialCatalog } from '../modules/catalog/application/financial-catalog.js';
 import { registerIdentityAdminRoutes } from '../modules/identity/adapters/inbound/admin-routes.js';
@@ -24,7 +30,12 @@ export interface RegistryServices {
   catalog: FinancialCatalog;
 }
 
-export type ApiServices = IdentityServices & RegistryServices;
+export interface ApprovalServices {
+  approvalRules: ApprovalRules;
+  approvalRequests: ApprovalRequests;
+}
+
+export type ApiServices = IdentityServices & RegistryServices & ApprovalServices;
 
 export interface AppDependencies {
   isReady: () => Promise<boolean>;
@@ -37,7 +48,7 @@ export interface AppDependencies {
 
 function registerApi(
   app: FastifyInstance,
-  { authentication, administration, partners, catalog }: ApiServices,
+  { authentication, administration, partners, catalog, approvalRules, approvalRequests }: ApiServices,
 ): void {
   const authenticate: Authenticate = (token, origin) => authentication.authenticate(token, origin);
 
@@ -61,9 +72,13 @@ function registerApi(
           registerIdentityAdminRoutes(scope, administration);
           registerPartnerRoutes(scope, partners);
           registerCatalogRoutes(scope, catalog);
+          registerApprovalRuleRoutes(scope, approvalRules);
         },
         { prefix: '/admin/v1' },
       );
+      await api.register(async (scope) => registerApprovalRequestRoutes(scope, approvalRequests), {
+        prefix: '/app/v1',
+      });
     },
     { prefix: '/api' },
   );

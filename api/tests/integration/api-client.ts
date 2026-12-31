@@ -2,15 +2,17 @@ import { randomInt } from 'node:crypto';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { generateSync } from 'otplib';
 import { createApp } from '../../src/bootstrap/app.js';
+import { composeApprovals } from '../../src/bootstrap/approvals.js';
 import { createCompany } from '../../src/bootstrap/company.js';
 import { composeIdentity } from '../../src/bootstrap/identity.js';
 import { composeRegistries } from '../../src/bootstrap/registries.js';
+import type { ApprovalGate } from '../../src/modules/approvals/application/ports/approvals.js';
 import {
   simulatedCnpjLookup,
   unavailableCnpjLookup,
 } from '../../src/modules/parties/adapters/outbound/cnpj-lookup.js';
 import { SYSTEM_PROFILES, type SystemProfile } from '../../src/shared/domain/access.js';
-import { createPrismaClient } from '../../src/shared/infrastructure/database.js';
+import { createPrismaClient, withTenant, type Transaction } from '../../src/shared/infrastructure/database.js';
 import { Worker } from '../../src/shared/infrastructure/queue.js';
 
 export const PASSWORD = 'cavalo certo bateria grampo';
@@ -47,6 +49,8 @@ export class ApiClient {
   ahead = 0;
   /** A consulta de CNPJ deixa de responder. */
   cnpjDown = false;
+  /** A porta por onde os módulos donos dos documentos pedem aprovação. */
+  readonly approvals: ApprovalGate<Transaction>;
   readonly #admin: Database;
   readonly #prisma: Database;
   readonly #worker: Worker;
@@ -54,17 +58,19 @@ export class ApiClient {
   constructor(adminUrl: string, appUrl: string) {
     this.#admin = createPrismaClient(adminUrl, 1);
     this.#prisma = createPrismaClient(appUrl, 8);
-    const { jobs, ...identity } = composeIdentity({
+    const common = {
       prisma: this.#prisma,
       mailer: {
-        send: async ({ to, text }) => {
+        send: async ({ to, text }: { to: string; text: string }) => {
           this.mails.push({ to, text });
         },
       },
-      masterKey: Buffer.alloc(32, 7),
       appUrl: 'https://supply.test',
       now: () => this.now(),
-    });
+    };
+    const { jobs, ...identity } = composeIdentity({ ...common, masterKey: Buffer.alloc(32, 7) });
+    const approvals = composeApprovals(common);
+    this.approvals = approvals.gate;
     const registries = composeRegistries({
       prisma: this.#prisma,
       cnpjLookup: {
@@ -73,10 +79,24 @@ export class ApiClient {
     });
     this.app = createApp({
       isReady: async () => true,
-      services: { ...identity, ...registries },
+      services: { ...identity, ...registries, ...approvals.services },
       trustedProxies: 1,
     });
-    this.#worker = new Worker({ prisma: this.#prisma, jobs, onError: () => undefined });
+    this.#worker = new Worker({
+      prisma: this.#prisma,
+      jobs: { ...jobs, ...approvals.jobs },
+      onError: () => undefined,
+    });
+  }
+
+  /** Uma transação na empresa, como a que o módulo dono do documento abre. */
+  asTenant<T>(empresaId: string, work: (tx: Transaction) => Promise<T>): Promise<T> {
+    return withTenant(this.#prisma, { empresaId }, work);
+  }
+
+  /** Executa as tarefas que já venceram. */
+  runJobs(): Promise<void> {
+    return this.#worker.runOnce();
   }
 
   now(): Date {

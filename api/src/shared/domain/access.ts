@@ -36,6 +36,10 @@ const CATALOG = {
   'catalog:taxonomia:admin': ['ADMINISTRADOR'],
   'catalog:fiscal:read': ['ADMINISTRADOR', 'FINANCEIRO'],
   'catalog:fiscal:admin': ['ADMINISTRADOR'],
+  'approvals:alcada:read': ['ADMINISTRADOR'],
+  'approvals:alcada:admin': ['ADMINISTRADOR'],
+  'approvals:solicitacao:read': ['ADMINISTRADOR', 'FINANCEIRO', 'GESTOR_CONTRATO'],
+  'approvals:solicitacao:decide': ['ADMINISTRADOR', 'FINANCEIRO', 'GESTOR_CONTRATO'],
 } as const satisfies Record<string, readonly SystemProfile[]>;
 
 export type Permission = keyof typeof CATALOG;

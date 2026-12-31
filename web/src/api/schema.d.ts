@@ -171,7 +171,7 @@ export interface paths {
               };
               permissoes: {
                 /** @enum {string} */
-                permissao: "identity:usuario:read" | "identity:usuario:create" | "identity:usuario:update" | "identity:perfil:read" | "identity:perfil:admin" | "identity:sessao:admin" | "parties:parceiro:create" | "parties:cliente:read" | "parties:cliente:create" | "parties:cliente:update" | "parties:fornecedor:read" | "parties:fornecedor:create" | "parties:fornecedor:update" | "catalog:plano:read" | "catalog:plano:admin" | "catalog:taxonomia:read" | "catalog:taxonomia:admin" | "catalog:fiscal:read" | "catalog:fiscal:admin";
+                permissao: "identity:usuario:read" | "identity:usuario:create" | "identity:usuario:update" | "identity:perfil:read" | "identity:perfil:admin" | "identity:sessao:admin" | "parties:parceiro:create" | "parties:cliente:read" | "parties:cliente:create" | "parties:cliente:update" | "parties:fornecedor:read" | "parties:fornecedor:create" | "parties:fornecedor:update" | "catalog:plano:read" | "catalog:plano:admin" | "catalog:taxonomia:read" | "catalog:taxonomia:admin" | "catalog:fiscal:read" | "catalog:fiscal:admin" | "approvals:alcada:read" | "approvals:alcada:admin" | "approvals:solicitacao:read" | "approvals:solicitacao:decide";
                 /** @enum {string} */
                 escopo_tipo: "EMPRESA" | "CENTRO_CUSTO" | "CONTRATO" | "PROPRIO";
                 escopo_ids: string[];
