@@ -229,6 +229,11 @@ model Parceiro {
   emailCobranca      String?           @map("email_cobranca")
   condicaoPgtoDias   Int?              @map("condicao_pgto_dias")
   formaPagamento     FormaPagamento?   @map("forma_pagamento")
+  bancoDadosEnc      String?           @map("banco_dados_enc")
+  bancoAlteradoEm    DateTime?         @map("banco_alterado_em") @db.Timestamptz
+  bancoAlteradoPor   String?           @map("banco_alterado_por") @db.Uuid
+  bancoConfirmadoEm  DateTime?         @map("banco_confirmado_em") @db.Timestamptz
+  bancoConfirmadoPor String?           @map("banco_confirmado_por") @db.Uuid
   status             StatusParceiro    @default(ATIVO)
   createdAt          DateTime          @default(now()) @map("created_at") @db.Timestamptz
   updatedAt          DateTime          @updatedAt @map("updated_at") @db.Timestamptz

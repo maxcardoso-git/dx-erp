@@ -36,6 +36,15 @@ const auditRecord = z.object({
 
 const auditPage = pageOf(auditRecord);
 
+const chainQuery = z.strictObject({
+  ate_registro: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .optional()
+    .describe('Confere só até esta posição, para comparar com um hash publicado antes'),
+});
+
 const chainReport = z.object({
   integra: z.boolean(),
   registros_conferidos: z.int(),
@@ -87,15 +96,20 @@ export function registerAuditRoutes(app: FastifyInstance, audit: AuditTrail): vo
     },
   });
 
-  app.get('/auditoria/verificar-cadeia', {
+  app.get<{ Querystring: z.infer<typeof chainQuery> }>('/auditoria/verificar-cadeia', {
     config: { access: 'identity:auditoria:read' },
     schema: {
       summary: 'Conferir se algum registro da auditoria foi alterado',
       tags,
+      querystring: chainQuery,
       response: { 200: chainReport },
     } satisfies RouteSchema,
     handler: async (request): Promise<z.infer<typeof chainReport>> => {
-      const { checked, brokenAt, lastHash } = await audit.verify(principalOf(request));
+      const { ate_registro } = request.query;
+      const { checked, brokenAt, lastHash } = await audit.verify(
+        principalOf(request),
+        ate_registro === undefined ? undefined : BigInt(ate_registro),
+      );
       return {
         integra: brokenAt === null,
         registros_conferidos: checked,

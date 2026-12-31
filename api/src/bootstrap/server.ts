@@ -4,6 +4,7 @@ import {
 } from '../modules/parties/adapters/outbound/cnpj-lookup.js';
 import { createPrismaClient } from '../shared/infrastructure/database.js';
 import { createSmtpMailer } from '../shared/infrastructure/mailer.js';
+import { Metrics } from '../shared/infrastructure/metrics.js';
 import { Worker } from '../shared/infrastructure/queue.js';
 import { createReadinessCheck } from '../shared/infrastructure/readiness.js';
 import { createApp } from './app.js';
@@ -15,28 +16,38 @@ import { composeRegistries } from './registries.js';
 const config = loadConfig(process.env);
 const prisma = createPrismaClient(config.DATABASE_URL);
 const mailer = createSmtpMailer(config.SMTP_URL, config.MAIL_FROM);
+const metrics = new Metrics(prisma);
 const { jobs, ...identity } = composeIdentity({
   prisma,
   mailer,
   masterKey: config.MASTER_KEY,
   appUrl: config.APP_URL,
+  metrics,
 });
 const approvals = composeApprovals({ prisma, mailer, appUrl: config.APP_URL });
 const registries = composeRegistries({
   prisma,
   cnpjLookup: config.AMBIENTE === 'producao' ? unavailableCnpjLookup : simulatedCnpjLookup,
+  mailer,
+  masterKey: config.MASTER_KEY,
+  appUrl: config.APP_URL,
+  authentication: identity.authentication,
 });
 const app = createApp({
   isReady: createReadinessCheck(async () => prisma.$queryRaw`SELECT 1`),
   logger: { level: config.LOG_LEVEL },
-  services: { ...identity, ...registries, ...approvals.services },
+  services: { ...identity, ...registries.services, ...approvals.services },
+  metrics,
   trustedProxies: config.TRUSTED_PROXIES,
 });
 const worker = new Worker({
   prisma,
-  jobs: { ...jobs, ...approvals.jobs },
+  jobs: { ...jobs, ...registries.jobs, ...approvals.jobs },
   daily: { 'identity.verificar_auditoria': (empresaId) => identity.audit.assertIntact(empresaId) },
-  onError: (info) => app.log.error(info, 'falha na fila'),
+  onError: (info) => {
+    app.log.error(info, 'falha na fila');
+    metrics.failure(info.type ?? 'fila', info.reason);
+  },
 });
 
 async function shutdown(): Promise<void> {

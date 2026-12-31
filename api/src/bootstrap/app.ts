@@ -15,10 +15,13 @@ import { registerAuthRoutes } from '../modules/identity/adapters/inbound/auth-ro
 import type { AuditTrail } from '../modules/identity/application/audit-trail.js';
 import type { Authentication } from '../modules/identity/application/authentication.js';
 import type { UserAdministration } from '../modules/identity/application/user-administration.js';
+import { registerBankRoutes } from '../modules/parties/adapters/inbound/bank-routes.js';
 import { registerPartnerRoutes } from '../modules/parties/adapters/inbound/partner-routes.js';
+import type { BankRegistry } from '../modules/parties/application/bank-registry.js';
 import type { PartnerRegistry } from '../modules/parties/application/partner-registry.js';
 import { newId } from '../shared/domain/ids.js';
 import { registerAccessControl, registerZod, type Authenticate } from '../shared/infrastructure/http.js';
+import type { Metrics } from '../shared/infrastructure/metrics.js';
 import { registerOpenApi } from '../shared/infrastructure/openapi.js';
 import { registerProblemDetails, sendProblem } from '../shared/infrastructure/problem-details.js';
 
@@ -30,6 +33,7 @@ export interface IdentityServices {
 
 export interface RegistryServices {
   partners: PartnerRegistry;
+  bank: BankRegistry;
   catalog: FinancialCatalog;
 }
 
@@ -45,14 +49,17 @@ export interface AppDependencies {
   logger?: FastifyServerOptions['logger'];
   /** Sem ele, só os sinais de vida e de pronto respondem. */
   services?: ApiServices;
+  metrics?: Metrics;
   /** Quantos proxies há na frente. O endereço de quem chama vem do cabeçalho que eles escrevem. */
   trustedProxies?: number;
 }
 
 function registerApi(
   app: FastifyInstance,
-  { authentication, administration, audit, partners, catalog, approvalRules, approvalRequests }: ApiServices,
+  services: ApiServices,
 ): void {
+  const { authentication, administration, audit, partners, bank, catalog, approvalRules, approvalRequests } =
+    services;
   const authenticate: Authenticate = (token, origin) => authentication.authenticate(token, origin);
 
   void app.register(
@@ -75,6 +82,7 @@ function registerApi(
           registerIdentityAdminRoutes(scope, administration);
           registerAuditRoutes(scope, audit);
           registerPartnerRoutes(scope, partners);
+          registerBankRoutes(scope, bank);
           registerCatalogRoutes(scope, catalog);
           registerApprovalRuleRoutes(scope, approvalRules);
         },
@@ -88,10 +96,24 @@ function registerApi(
   );
 }
 
+function registerMetrics(app: FastifyInstance, metrics: Metrics): void {
+  app.addHook('onResponse', async (request, reply) => {
+    const route = request.is404 ? 'inexistente' : (request.routeOptions.url ?? 'inexistente');
+    metrics.request(request.method, route, reply.statusCode, reply.elapsedTime);
+  });
+
+  app.get('/metrics', async (request, reply) => {
+    // Só para a rede interna: o que passou pela Web traz o cabeçalho que ela escreve.
+    if (request.headers['x-forwarded-for'] !== undefined) return reply.callNotFound();
+    return reply.type(metrics.contentType).send(await metrics.render());
+  });
+}
+
 export function createApp({
   isReady,
   logger = false,
   services,
+  metrics,
   trustedProxies = 0,
 }: AppDependencies): FastifyInstance {
   const app = Fastify({
@@ -102,6 +124,7 @@ export function createApp({
   });
   registerProblemDetails(app);
   registerOpenApi(app);
+  if (metrics) registerMetrics(app, metrics);
   if (services) registerApi(app, services);
 
   app.get('/healthz', async () => ({ status: 'ok' }));

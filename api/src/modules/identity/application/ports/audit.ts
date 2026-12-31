@@ -29,6 +29,26 @@ export interface ChainLink {
   expected: string;
 }
 
+export interface ChainReport {
+  /** Quantos registros estão certos, desde o primeiro. */
+  checked: number;
+  /** O primeiro registro que não confere. */
+  brokenAt: bigint | null;
+  /**
+   * O hash do último registro certo. Quem guarda este valor fora do banco descobre
+   * uma cadeia refeita por inteiro, que sozinha parece íntegra.
+   */
+  lastHash: string;
+}
+
+/** Para onde vai o resultado da verificação diária. */
+export interface AuditWatch {
+  /** Publica o resultado para o monitor, que o guarda fora do banco. */
+  publish(empresaId: string, report: ChainReport): void;
+  /** Avisa os Administradores e os Auditores da empresa. */
+  warn(empresaId: string): Promise<void>;
+}
+
 /** Só leitura: quem grava é a transação de cada mudança. */
 export interface AuditReader {
   /** Do mais novo para o mais antigo. */

@@ -1,4 +1,9 @@
 import {
+  AUDIT_ALERT_JOB,
+  createAuditAlertJob,
+  createAuditWarning,
+} from '../modules/identity/adapters/outbound/audit-alert.js';
+import {
   createPasswordHasher,
   createTokenIssuer,
   totp,
@@ -11,6 +16,7 @@ import { Authentication } from '../modules/identity/application/authentication.j
 import { UserAdministration } from '../modules/identity/application/user-administration.js';
 import type { createPrismaClient } from '../shared/infrastructure/database.js';
 import type { Mailer } from '../shared/infrastructure/mailer.js';
+import type { Metrics } from '../shared/infrastructure/metrics.js';
 import type { JobHandler } from '../shared/infrastructure/queue.js';
 import { createSecrets } from '../shared/infrastructure/secrets.js';
 import type { IdentityServices } from './app.js';
@@ -20,6 +26,7 @@ export interface IdentityOptions {
   mailer: Mailer;
   masterKey: Buffer;
   appUrl: string;
+  metrics: Metrics;
   now?: () => Date;
 }
 
@@ -28,6 +35,7 @@ export function composeIdentity({
   mailer,
   masterKey,
   appUrl,
+  metrics,
   now = () => new Date(),
 }: IdentityOptions): IdentityServices & { jobs: Record<string, JobHandler> } {
   const store = createIdentityStore(prisma);
@@ -42,7 +50,13 @@ export function composeIdentity({
       now,
     }),
     administration: new UserAdministration(store, now),
-    audit: new AuditTrail(createAuditReader(prisma)),
-    jobs: { [INVITE_JOB]: createInviteJob({ prisma, mailer, secrets, appUrl }) },
+    audit: new AuditTrail(createAuditReader(prisma), {
+      publish: (empresaId, report) => metrics.audit(empresaId, report),
+      warn: createAuditWarning(prisma),
+    }),
+    jobs: {
+      [INVITE_JOB]: createInviteJob({ prisma, mailer, secrets, appUrl }),
+      [AUDIT_ALERT_JOB]: createAuditAlertJob({ prisma, mailer, appUrl }),
+    },
   };
 }
