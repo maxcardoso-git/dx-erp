@@ -56,7 +56,12 @@ export function createApp({
   identity,
   trustedProxies = 0,
 }: AppDependencies): FastifyInstance {
-  const app = Fastify({ logger, trustProxy: trustedProxies, genReqId: () => newId() });
+  const app = Fastify({
+    logger,
+    // Em função: com um número, o Fastify não confia em proxy nenhum e todos teriam o endereço da Web.
+    trustProxy: (_address, hop) => hop < trustedProxies,
+    genReqId: () => newId(),
+  });
   registerProblemDetails(app);
   registerOpenApi(app);
   if (identity) registerApi(app, identity);

@@ -36,11 +36,25 @@ services:
     build: .
     image: supply-backend:local
     environment:
+      AMBIENTE: local
       DATABASE_URL: postgresql://app_user:${APP_DB_PASSWORD}@db:5432/supply
+      MASTER_KEY: ${MASTER_KEY}
+      APP_URL: http://localhost:8080
+      SMTP_URL: smtp://mailpit:1025
+      MAIL_FROM: supply@empresa.test
     restart: unless-stopped
     depends_on:
       migrate:
         condition: service_completed_successfully
+      mailpit:
+        condition: service_started
+
+  # Caixa de teste: guarda os e-mails sem enviá-los a ninguém.
+  mailpit:
+    image: axllent/mailpit:v1.21
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025"
 
   web:
     build: ${WEB_CONTEXT:-../web}

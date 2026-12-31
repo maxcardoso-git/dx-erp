@@ -4,7 +4,13 @@ import { z } from 'zod';
 import type { RouteSchema } from './http.js';
 
 function toJson(schema: z.ZodType, io: 'input' | 'output'): Record<string, unknown> {
-  const { $schema: _dialect, ...json } = z.toJSONSchema(schema, { io });
+  const { $schema: _dialect, ...json } = z.toJSONSchema(schema, {
+    io,
+    override: ({ jsonSchema }) => {
+      // O formato já diz o mesmo que a expressão, que é longa e muda com a versão do Zod.
+      if (jsonSchema.format) delete jsonSchema.pattern;
+    },
+  });
   return json;
 }
 

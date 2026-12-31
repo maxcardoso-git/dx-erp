@@ -194,7 +194,7 @@ export class UserAdministration {
         action: 'PERFIL_CRIADO',
         entity: 'perfil',
         entityId: profile.id,
-        after: withTotpRule(input),
+        after: { ...withTotpRule(input) },
       });
       return profile;
     });
@@ -223,7 +223,7 @@ export class UserAdministration {
         entity: 'perfil',
         entityId: id,
         before: { nome, exigeTotp, permissoes },
-        after: withTotpRule(input),
+        after: { ...withTotpRule(input) },
       });
       return { ...profile, chave: null };
     });

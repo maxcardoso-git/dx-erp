@@ -5,7 +5,7 @@ import { generateSecret, generateURI, verifySync } from 'otplib';
 import { AppError } from '../../../../shared/domain/errors.js';
 import type { PasswordHasher, TokenIssuer, Totp } from '../../application/ports/identity.js';
 
-const ARGON2 = { type: argon2.argon2id, memoryCost: 64 * 1024, timeCost: 3, parallelism: 1 };
+const ARGON2 = { type: argon2.argon2id as 2, memoryCost: 64 * 1024, timeCost: 3, parallelism: 1 };
 const MAX_WAITING = 40;
 
 /** Cada cálculo usa 64 MB. Só `maxParallel` rodam juntos, em threads fora da principal. */

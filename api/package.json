@@ -9,6 +9,7 @@
     "build": "npm run generate && tsc -p tsconfig.build.json",
     "start": "node dist/bootstrap/server.js",
     "openapi": "node dist/bootstrap/openapi.js",
+    "check:openapi": "node scripts/check-openapi.ts",
     "rules": "node scripts/check-rules.ts",
     "typecheck": "npm run generate && tsc",
     "test": "vitest run",
