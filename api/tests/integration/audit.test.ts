@@ -105,7 +105,7 @@ describe('verificação da cadeia (R16.3)', () => {
 
     const alerts: Array<Parameters<WorkerOptions['onError']>[0]> = [];
     const prisma = createPrismaClient(inject('appUrl'), 2);
-    const audit = new AuditTrail(createAuditReader(prisma));
+    const audit = new AuditTrail(createAuditReader(prisma), { publish: () => undefined, warn: async () => undefined });
     const worker = new Worker({
       prisma,
       daily: { verificar: (empresaId) => audit.assertIntact(empresaId) },
@@ -117,6 +117,57 @@ describe('verificação da cadeia (R16.3)', () => {
     const expected = { type: 'verificar', reason: 'AUDITORIA_ADULTERADA' };
     expect(alerts).toContainEqual({ empresaId: victim.empresaId, ...expected });
     expect(alerts).not.toContainEqual({ empresaId: company.empresaId, ...expected });
+  });
+
+  it('Administrador e Auditor são avisados por e-mail uma vez por dia, e o Financeiro não', async () => {
+    const victim = await api.createCompany();
+    const auditor = await api.createPerson(victim, 'AUDITOR');
+    const finance = await api.createPerson(victim, 'FINANCEIRO');
+    const alertsTo = (email: string) =>
+      api.mails.filter(({ to, text }) => to === email && text.includes('registro de auditoria que não confere'));
+
+    expect(await api.checkAudit(victim.empresaId)).toBeNull();
+    await tamper([`UPDATE audit_log SET action = 'OUTRA' WHERE empresa_id = $1 AND seq = 2`, [victim.empresaId]]);
+    // A segunda vez é a de um Backend que reiniciou no mesmo dia.
+    expect(await api.checkAudit(victim.empresaId)).toBe('AUDITORIA_ADULTERADA');
+    expect(await api.checkAudit(victim.empresaId)).toBe('AUDITORIA_ADULTERADA');
+    await api.runJobs();
+
+    expect(alertsTo(victim.admin.email)).toHaveLength(1);
+    expect(alertsTo(auditor.email)).toHaveLength(1);
+    expect(alertsTo(finance.email)).toHaveLength(0);
+    expect(await api.metrics()).toContain(`supply_auditoria_integra{empresa_id="${victim.empresaId}"} 0`);
+  });
+
+  it('uma cadeia refeita difere do hash que as medidas publicaram, mesmo com registros novos depois', async () => {
+    const victim = await api.createCompany();
+    await api.checkAudit(victim.empresaId);
+    const sample = new RegExp(`supply_auditoria_registros{empresa_id="${victim.empresaId}",hash="(\\w+)"} (\\d+)`);
+    const [, hash, count] = sample.exec(await api.metrics()) ?? [];
+    await api.asTenant(victim.empresaId, (tx) =>
+      recordAudit(tx, { empresaId: victim.empresaId }, { action: 'DEPOIS', entity: 'teste' }),
+    );
+    const upToPublished = async () =>
+      (
+        await api.call('GET', `/admin/v1/auditoria/verificar-cadeia?ate_registro=${count}`, {
+          token: tokenOf(victim),
+        })
+      ).json();
+    expect(await upToPublished()).toMatchObject({ registros_conferidos: Number(count), ultimo_hash: hash });
+
+    const at = 'a.empresa_id = $1 AND a.seq = $2';
+    await tamper(
+      [`UPDATE audit_log a SET action = 'OUTRA' WHERE ${at}`, [victim.empresaId, count]],
+      [`UPDATE audit_log a SET hash = audit_log_hash(a) WHERE ${at}`, [victim.empresaId, count]],
+      [
+        `UPDATE audit_log a SET prev_hash = p.hash FROM audit_log p
+          WHERE a.empresa_id = $1 AND p.empresa_id = $1 AND p.seq = $2 AND a.seq = p.seq + 1`,
+        [victim.empresaId, count],
+      ],
+      [`UPDATE audit_log a SET hash = audit_log_hash(a) WHERE a.empresa_id = $1 AND a.seq > $2`, [victim.empresaId, count]],
+    );
+    expect(await chainOf(victim)).toMatchObject({ integra: true });
+    expect((await upToPublished()).ultimo_hash).not.toBe(hash);
   });
 
   it('uma cadeia refeita parece íntegra, mas difere do hash guardado antes', async () => {

@@ -7,6 +7,7 @@ import { composeApprovals } from '../../src/bootstrap/approvals.js';
 import { composeRegistries } from '../../src/bootstrap/registries.js';
 import { simulatedCnpjLookup } from '../../src/modules/parties/adapters/outbound/cnpj-lookup.js';
 import { createPrismaClient } from '../../src/shared/infrastructure/database.js';
+import { Metrics } from '../../src/shared/infrastructure/metrics.js';
 import { ApiClient, PASSWORD, sessionOf, type Company } from './api-client.js';
 
 const MINUTE = 60_000;
@@ -238,21 +239,19 @@ describe('isolamento e alcance (R4)', () => {
 describe('banco parado (R1.4)', () => {
   it('a entrada responde 503 sem detalhe interno', async () => {
     const prisma = createPrismaClient('postgresql://ninguem@127.0.0.1:1/supply');
-    const { jobs: _jobs, ...identity } = composeIdentity({
+    const common = {
       prisma,
       mailer: { send: async () => undefined },
       masterKey: Buffer.alloc(32, 7),
       appUrl: 'https://supply.test',
-    });
-    const registries = composeRegistries({ prisma, cnpjLookup: simulatedCnpjLookup });
-    const approvals = composeApprovals({
-      prisma,
-      mailer: { send: async () => undefined },
-      appUrl: 'https://supply.test',
-    });
+      metrics: new Metrics(prisma),
+    };
+    const { jobs: _jobs, ...identity } = composeIdentity(common);
+    const registries = composeRegistries({ ...common, ...identity, cnpjLookup: simulatedCnpjLookup });
+    const approvals = composeApprovals(common);
     const app = createApp({
       isReady: async () => false,
-      services: { ...identity, ...registries, ...approvals.services },
+      services: { ...identity, ...registries.services, ...approvals.services },
     });
     const response = await app.inject({
       method: 'POST',

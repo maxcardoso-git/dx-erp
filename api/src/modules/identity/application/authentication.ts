@@ -125,6 +125,36 @@ export class Authentication {
     return result;
   }
 
+  /**
+   * Pede o segundo fator na hora de uma ação sensível, mesmo com a sessão aberta.
+   * O erro conta como o da entrada: depois de 5, a conta fica bloqueada.
+   */
+  async confirmSecondFactor(
+    { usuarioId, empresaId }: Principal,
+    code: string | undefined,
+    origin: RequestOrigin,
+  ): Promise<void> {
+    if (!code) {
+      throw new AppError('invalid', 'TOTP_OBRIGATORIO', 'Informe o código do aplicativo autenticador');
+    }
+    const context = { ...origin, empresaId, userId: usuarioId };
+    const accepted = await this.#deps.store.run(context, async (repo) => {
+      const user = await repo.findUser(usuarioId, { lock: true });
+      if (!user?.totpAtivo || isLocked(user, this.#now())) return false;
+      if (await this.#acceptCode(repo, user, code)) return true;
+      await this.#fail(repo, user, 'SEGUNDO_FATOR_RECUSADO');
+      return false;
+    });
+    // Lançar só aqui: dentro da transação, o erro desfaria a contagem de falhas.
+    if (!accepted) {
+      throw new AppError(
+        'invalid',
+        'SEGUNDO_FATOR_INVALIDO',
+        'Código incorreto ou já usado. Espere o próximo. Após 5 erros, a conta fica bloqueada por 15 minutos',
+      );
+    }
+  }
+
   async refresh(refreshToken: string, origin: RequestOrigin): Promise<IssuedSession> {
     const { store } = this.#deps;
     const located = await store.locateSession(sha256(refreshToken));
@@ -300,11 +330,11 @@ export class Authentication {
     return user.status === 'ATIVO' && (user.totpAtivo || !requiresTotp(user));
   }
 
-  async #fail(repo: IdentityRepository, user: User): Promise<AppError> {
+  async #fail(repo: IdentityRepository, user: User, action = 'LOGIN_FALHOU'): Promise<AppError> {
     const changes = afterFailure(user, this.#now());
     await repo.updateUser(user.id, changes);
     await repo.audit({
-      action: changes.bloqueadoAte ? 'CONTA_BLOQUEADA' : 'LOGIN_FALHOU',
+      action: changes.bloqueadoAte ? 'CONTA_BLOQUEADA' : action,
       entity: 'usuario',
       entityId: user.id,
     });

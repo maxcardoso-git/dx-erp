@@ -45,6 +45,20 @@ Os dois arquivos do OpenAPI saem de `npm run --silent openapi > arquivo.json`, d
 
 A migração usa `DATABASE_MIGRATION_URL`, com o dono das tabelas. O Backend usa `DATABASE_URL`, com o papel `app_user`. A migração cria esse papel sem acesso; quem instala define a senha com `ALTER ROLE app_user LOGIN PASSWORD ...`. Quem migra precisa ser superusuário ou ter `BYPASSRLS`: sem isso, a entrada não encontra as contas.
 
+## Medidas para o monitor
+
+`GET /metrics`, no formato do Prometheus, só responde na rede interna: a Web devolve 404, e o Backend também, quando o pedido traz `X-Forwarded-For`. Não publique a porta do Backend. O que merece alerta:
+
+| Medida | Quando avisar |
+| --- | --- |
+| `supply_http_duracao_segundos` | p95 acima de 0,8 ou `status` 5xx acima de 1% em 5 min |
+| `supply_banco_disponivel` | 0: as medidas da fila e do WAL não puderam ser lidas |
+| `supply_fila_atraso_segundos` | `evento` acima de 300, `tarefa` acima de 900 |
+| `supply_wal_idade_segundos` | Acima de 600. Sem valor, nenhum WAL foi copiado ainda |
+| `supply_auditoria_integra` | 0: alguém mexeu na auditoria. Administradores e Auditores também recebem e-mail |
+
+O monitor deve guardar `supply_auditoria_registros`: o valor é o número de registros, e `hash` é o do último. Para descobrir uma cadeia refeita por inteiro, abra `/api/admin/v1/auditoria/verificar-cadeia?ate_registro=N` com o número guardado e compare `ultimo_hash` com o `hash` guardado.
+
 ## Configuração do Backend
 
 O Backend não inicia se faltar uma obrigatória.

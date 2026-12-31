@@ -7,12 +7,15 @@ import { createCompany } from '../../src/bootstrap/company.js';
 import { composeIdentity } from '../../src/bootstrap/identity.js';
 import { composeRegistries } from '../../src/bootstrap/registries.js';
 import type { ApprovalGate } from '../../src/modules/approvals/application/ports/approvals.js';
+import type { AuditTrail } from '../../src/modules/identity/application/audit-trail.js';
 import {
   simulatedCnpjLookup,
   unavailableCnpjLookup,
 } from '../../src/modules/parties/adapters/outbound/cnpj-lookup.js';
 import { SYSTEM_PROFILES, type SystemProfile } from '../../src/shared/domain/access.js';
 import { createPrismaClient, withTenant, type Transaction } from '../../src/shared/infrastructure/database.js';
+import type { PayeeGuard } from '../../src/modules/parties/application/ports/bank.js';
+import { Metrics } from '../../src/shared/infrastructure/metrics.js';
 import { Worker } from '../../src/shared/infrastructure/queue.js';
 
 export const PASSWORD = 'cavalo certo bateria grampo';
@@ -51,9 +54,12 @@ export class ApiClient {
   cnpjDown = false;
   /** A porta por onde os módulos donos dos documentos pedem aprovação. */
   readonly approvals: ApprovalGate<Transaction>;
+  /** A porta por onde o módulo de pagamentos confere o favorecido. */
+  readonly payees: PayeeGuard<Transaction>;
   readonly #admin: Database;
   readonly #prisma: Database;
   readonly #worker: Worker;
+  readonly #audit: AuditTrail;
 
   constructor(adminUrl: string, appUrl: string) {
     this.#admin = createPrismaClient(adminUrl, 1);
@@ -68,25 +74,45 @@ export class ApiClient {
       appUrl: 'https://supply.test',
       now: () => this.now(),
     };
-    const { jobs, ...identity } = composeIdentity({ ...common, masterKey: Buffer.alloc(32, 7) });
+    const metrics = new Metrics(this.#prisma);
+    const masterKey = Buffer.alloc(32, 7);
+    const { jobs, ...identity } = composeIdentity({ ...common, metrics, masterKey });
     const approvals = composeApprovals(common);
     this.approvals = approvals.gate;
     const registries = composeRegistries({
-      prisma: this.#prisma,
+      ...common,
+      masterKey,
+      authentication: identity.authentication,
       cnpjLookup: {
         find: (cnpj) => (this.cnpjDown ? unavailableCnpjLookup : simulatedCnpjLookup).find(cnpj),
       },
     });
+    this.payees = registries.payees;
     this.app = createApp({
       isReady: async () => true,
-      services: { ...identity, ...registries, ...approvals.services },
+      services: { ...identity, ...registries.services, ...approvals.services },
+      metrics,
       trustedProxies: 1,
     });
     this.#worker = new Worker({
       prisma: this.#prisma,
-      jobs: { ...jobs, ...approvals.jobs },
+      jobs: { ...jobs, ...registries.jobs, ...approvals.jobs },
       onError: () => undefined,
     });
+    this.#audit = identity.audit;
+  }
+
+  /** A verificação diária da auditoria, em uma empresa. Devolve o código do alerta, se houver. */
+  async checkAudit(empresaId: string): Promise<string | null> {
+    return this.#audit.assertIntact(empresaId).then(
+      () => null,
+      (error: { code: string }) => error.code,
+    );
+  }
+
+  /** As medidas, como o monitor as lê na rede interna. */
+  async metrics(): Promise<string> {
+    return (await this.app.inject('/metrics')).body;
   }
 
   /** Uma transação na empresa, como a que o módulo dono do documento abre. */

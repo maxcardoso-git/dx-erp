@@ -5,8 +5,17 @@ import { recordAudit, withTenant, type Transaction } from '../../../../shared/in
 import { isUniqueViolation } from '../../../../shared/infrastructure/database-errors.js';
 import type { PartnerRepository, PartnerStore } from '../../application/ports/parties.js';
 
-/** Sem os campos de controle do banco, que não fazem parte do cadastro. */
-const HIDDEN = { empresaId: true, createdAt: true, updatedAt: true } as const;
+/** Sem os campos de controle do banco nem os dados bancários, que têm rota e permissão próprias. */
+const HIDDEN = {
+  empresaId: true,
+  createdAt: true,
+  updatedAt: true,
+  bancoDadosEnc: true,
+  bancoAlteradoEm: true,
+  bancoAlteradoPor: true,
+  bancoConfirmadoEm: true,
+  bancoConfirmadoPor: true,
+} as const;
 
 function createRepository(tx: Transaction, context: TenantContext): PartnerRepository {
   return {
