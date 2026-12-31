@@ -10,7 +10,9 @@ import type { ApprovalRules } from '../modules/approvals/application/approval-ru
 import { registerCatalogRoutes } from '../modules/catalog/adapters/inbound/catalog-routes.js';
 import type { FinancialCatalog } from '../modules/catalog/application/financial-catalog.js';
 import { registerIdentityAdminRoutes } from '../modules/identity/adapters/inbound/admin-routes.js';
+import { registerAuditRoutes } from '../modules/identity/adapters/inbound/audit-routes.js';
 import { registerAuthRoutes } from '../modules/identity/adapters/inbound/auth-routes.js';
+import type { AuditTrail } from '../modules/identity/application/audit-trail.js';
 import type { Authentication } from '../modules/identity/application/authentication.js';
 import type { UserAdministration } from '../modules/identity/application/user-administration.js';
 import { registerPartnerRoutes } from '../modules/parties/adapters/inbound/partner-routes.js';
@@ -23,6 +25,7 @@ import { registerProblemDetails, sendProblem } from '../shared/infrastructure/pr
 export interface IdentityServices {
   authentication: Authentication;
   administration: UserAdministration;
+  audit: AuditTrail;
 }
 
 export interface RegistryServices {
@@ -48,7 +51,7 @@ export interface AppDependencies {
 
 function registerApi(
   app: FastifyInstance,
-  { authentication, administration, partners, catalog, approvalRules, approvalRequests }: ApiServices,
+  { authentication, administration, audit, partners, catalog, approvalRules, approvalRequests }: ApiServices,
 ): void {
   const authenticate: Authenticate = (token, origin) => authentication.authenticate(token, origin);
 
@@ -70,6 +73,7 @@ function registerApi(
       await api.register(
         async (scope) => {
           registerIdentityAdminRoutes(scope, administration);
+          registerAuditRoutes(scope, audit);
           registerPartnerRoutes(scope, partners);
           registerCatalogRoutes(scope, catalog);
           registerApprovalRuleRoutes(scope, approvalRules);

@@ -23,6 +23,7 @@ const CATALOG = {
   'identity:perfil:read': ['ADMINISTRADOR'],
   'identity:perfil:admin': ['ADMINISTRADOR'],
   'identity:sessao:admin': ['ADMINISTRADOR'],
+  'identity:auditoria:read': ['ADMINISTRADOR'],
   'parties:parceiro:create': ['ADMINISTRADOR'],
   'parties:cliente:read': ['ADMINISTRADOR', 'FINANCEIRO', 'COMERCIAL'],
   'parties:cliente:create': ['ADMINISTRADOR'],
