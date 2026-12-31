@@ -41,10 +41,13 @@ export interface WorkerOptions {
   pollMs?: number;
 }
 
-/** Põe a tarefa na fila dentro da transação: ela só existe se a mudança for gravada. */
+/**
+ * Põe a tarefa na fila dentro da transação: ela só existe se a mudança for gravada.
+ * Com `runAt`, ela espera até essa hora.
+ */
 export async function enqueue(
   tx: Transaction,
-  job: { empresaId: string; type: string; payload: Prisma.InputJsonValue },
+  job: { empresaId: string; type: string; payload: Prisma.InputJsonValue; runAt?: Date },
 ): Promise<string> {
   const id = newId();
   await tx.job.create({ data: { id, ...job } });

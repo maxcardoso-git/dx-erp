@@ -284,6 +284,61 @@ model ParametroFiscal {
   @@map("parametro_fiscal")
 }
 
+enum TipoDocumento {
+  CONTRATO
+  ADITIVO
+  PREVISAO
+  TITULO
+  LOTE_PAGAMENTO
+  COMPRA
+}
+
+enum StatusSolicitacao {
+  PENDENTE
+  APROVADA
+  RECUSADA
+  DEVOLVIDA
+  ANULADA
+}
+
+/// Os níveis seguem o tipo Level de modules/approvals/domain/approval.ts.
+model RegraAlcada {
+  id            String        @id @db.Uuid
+  empresaId     String        @map("empresa_id") @db.Uuid
+  tipoDocumento TipoDocumento @map("tipo_documento")
+  faixaMin      Decimal       @map("faixa_min") @db.Decimal(15, 2)
+  faixaMax      Decimal?      @map("faixa_max") @db.Decimal(15, 2)
+  niveis        Json
+  prazoHoras    Int           @default(48) @map("prazo_horas")
+
+  @@index([empresaId, tipoDocumento])
+  @@map("regra_alcada")
+}
+
+/// Um documento tem no máximo um pedido pendente ou aprovado: índice parcial na migração.
+model SolicitacaoAprovacao {
+  id            String            @id @db.Uuid
+  empresaId     String            @map("empresa_id") @db.Uuid
+  tipoDocumento TipoDocumento     @map("tipo_documento")
+  documentoId   String            @map("documento_id") @db.Uuid
+  contratoId    String?           @map("contrato_id") @db.Uuid
+  valor         Decimal           @db.Decimal(15, 2)
+  conteudoHash  String            @map("conteudo_hash") @db.Char(64)
+  autorId       String            @map("autor_id") @db.Uuid
+  solicitanteId String            @map("solicitante_id") @db.Uuid
+  niveis        Json
+  prazoHoras    Int               @map("prazo_horas")
+  nivelAtual    Int               @default(1) @map("nivel_atual")
+  status        StatusSolicitacao @default(PENDENTE)
+  expiraEm      DateTime          @map("expira_em") @db.Timestamptz
+  decisoes      Json              @default("[]")
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  version       Int               @default(1)
+
+  @@index([empresaId, status])
+  @@map("solicitacao_aprovacao")
+}
+
 model PeriodoContabil {
   empresaId   String        @map("empresa_id") @db.Uuid
   competencia String        @db.Char(7)
