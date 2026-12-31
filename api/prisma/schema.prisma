@@ -165,6 +165,125 @@ model Empresa {
   @@map("empresa")
 }
 
+enum PapelParceiro {
+  CLIENTE
+  FORNECEDOR
+  PJ
+}
+
+enum FormaPagamento {
+  BOLETO
+  PIX
+  TRANSFERENCIA
+  CARTAO
+}
+
+enum StatusParceiro {
+  ATIVO
+  INATIVO
+  BLOQUEADO
+}
+
+enum TipoConta {
+  SINTETICA
+  ANALITICA
+}
+
+enum LinhaDre {
+  RECEITA_BRUTA
+  DEDUCOES
+  CUSTO_DIRETO
+  DESPESA_GA
+  DESPESA_COMERCIAL
+  PESSOAL_NAO_ALOCADO
+  DEPRECIACAO
+  RESULTADO_FINANCEIRO
+  IRPJ_CSLL
+  NAO_DRE
+}
+
+enum Tributo {
+  ISS
+  PIS
+  COFINS
+  CSLL
+  IRPJ
+  CBS
+  IBS
+  IRRF_RETIDO
+  PCC_RETIDO
+  INSS_RETIDO
+  DAS
+}
+
+/// Clientes, fornecedores e prestadores PJ. O documento é só CNPJ enquanto CPF não puder ser cifrado.
+model Parceiro {
+  id                 String            @id @db.Uuid
+  empresaId          String            @map("empresa_id") @db.Uuid
+  papeis             PapelParceiro[]
+  razaoSocial        String            @map("razao_social")
+  nomeFantasia       String?           @map("nome_fantasia")
+  documento          String            @db.VarChar(14)
+  inscricaoMunicipal String?           @map("inscricao_municipal")
+  regimeTributario   RegimeTributario? @map("regime_tributario")
+  emailCobranca      String?           @map("email_cobranca")
+  condicaoPgtoDias   Int?              @map("condicao_pgto_dias")
+  formaPagamento     FormaPagamento?   @map("forma_pagamento")
+  status             StatusParceiro    @default(ATIVO)
+  createdAt          DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime          @updatedAt @map("updated_at") @db.Timestamptz
+  version            Int               @default(1)
+
+  @@unique([empresaId, id])
+  @@unique([empresaId, documento])
+  @@map("parceiro")
+}
+
+model PlanoConta {
+  id            String       @id @db.Uuid
+  empresaId     String       @map("empresa_id") @db.Uuid
+  codigo        String
+  nome          String
+  paiId         String?      @map("pai_id") @db.Uuid
+  tipo          TipoConta
+  linhaDre      LinhaDre     @map("linha_dre")
+  exigeContrato Boolean      @default(false) @map("exige_contrato")
+  ativa         Boolean      @default(true)
+  pai           PlanoConta?  @relation("Hierarquia", fields: [empresaId, paiId], references: [empresaId, id], onDelete: NoAction, onUpdate: NoAction)
+  filhas        PlanoConta[] @relation("Hierarquia")
+
+  @@unique([empresaId, id])
+  @@unique([empresaId, codigo])
+  @@map("plano_conta")
+}
+
+model CentroCusto {
+  id        String  @id @db.Uuid
+  empresaId String  @map("empresa_id") @db.Uuid
+  codigo    String
+  nome      String
+  ativo     Boolean @default(true)
+
+  @@unique([empresaId, id])
+  @@unique([empresaId, codigo])
+  @@map("centro_custo")
+}
+
+/// A alíquota é uma fração: 5% é 0,05.
+model ParametroFiscal {
+  id             String    @id @db.Uuid
+  empresaId      String    @map("empresa_id") @db.Uuid
+  tributo        Tributo
+  aliquota       Decimal   @db.Decimal(9, 6)
+  vigenciaInicio DateTime  @map("vigencia_inicio") @db.Date
+  vigenciaFim    DateTime? @map("vigencia_fim") @db.Date
+  municipioIbge  String?   @map("municipio_ibge") @db.Char(7)
+  servicoCodigo  String?   @map("servico_codigo")
+
+  @@index([empresaId, tributo, vigenciaInicio])
+  @@map("parametro_fiscal")
+}
+
 model PeriodoContabil {
   empresaId   String        @map("empresa_id") @db.Uuid
   competencia String        @db.Char(7)

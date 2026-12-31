@@ -7,6 +7,15 @@ const UNAVAILABLE = new Set([
   ...['57014', '55P03', '57P01', '57P02', '57P03', '53300'],
 ]);
 
+const hasCode = (error: unknown, code: string): boolean =>
+  (error as { code?: unknown } | null)?.code === code;
+
+/** Valor que o banco exige único já existe. */
+export const isUniqueViolation = (error: unknown): boolean => hasCode(error, 'P2002');
+
+/** Outro registro ainda aponta para o que se quis excluir. */
+export const isForeignKeyViolation = (error: unknown): boolean => hasCode(error, 'P2003');
+
 /**
  * Banco parado, conexão perdida ou limite de tempo do contrato "Acesso aos dados".
  * O erro chega embrulhado de formas diferentes, por isso a busca nas causas.

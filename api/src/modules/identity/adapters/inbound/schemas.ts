@@ -8,8 +8,7 @@ const senha = z.string().min(1).max(200);
 const escopo = z.enum(['EMPRESA', 'CENTRO_CUSTO', 'CONTRATO', 'PROPRIO']);
 const permissao = z.enum(PERMISSIONS);
 
-export const idParams = z.object({ id: z.uuid() });
-export const empty = z.null().describe('Sem conteúdo');
+export { empty, idParams, pageQuery } from '../../../../shared/infrastructure/http-schemas.js';
 
 export const loginBody = z.strictObject({
   email: z.string().trim().min(3).max(254),
@@ -84,11 +83,6 @@ export const profileBody = z.strictObject({
   nome,
   exige_segundo_fator: z.boolean(),
   permissoes: z.array(permissao).max(200),
-});
-
-export const pageQuery = z.strictObject({
-  limit: z.coerce.number().int().min(1).max(200).default(50),
-  cursor: z.uuid().optional(),
 });
 
 export const userResponse = z.object({
