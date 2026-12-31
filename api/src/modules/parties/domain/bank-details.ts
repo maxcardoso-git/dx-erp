@@ -1,10 +1,10 @@
 import { AppError } from '../../../shared/domain/errors.js';
 import { normalizeCnpj } from './cnpj.js';
-import { isValidCpf } from './cpf.js';
 import type { Partner } from './partner.js';
 
 export const ACCOUNT_TYPES = ['CORRENTE', 'POUPANCA', 'PAGAMENTO'] as const;
-export const PIX_KEY_TYPES = ['CNPJ', 'CPF', 'EMAIL', 'TELEFONE', 'ALEATORIA'] as const;
+/** Sem CPF: ele não prova que a conta é da empresa cadastrada. */
+export const PIX_KEY_TYPES = ['CNPJ', 'EMAIL', 'TELEFONE', 'ALEATORIA'] as const;
 
 export interface BankAccount {
   /** Código de três algarismos do banco. */
@@ -39,7 +39,6 @@ export interface Payee extends Pick<Partner, 'id' | 'papeis' | 'documento' | 'ra
 
 const PIX_FORMATS: Record<PixKey['tipo'], (key: string) => boolean> = {
   CNPJ: () => true,
-  CPF: isValidCpf,
   EMAIL: (key) => key.length <= 77 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(key),
   TELEFONE: (key) => /^\+55\d{10,11}$/.test(key),
   ALEATORIA: (key) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(key),
@@ -47,7 +46,6 @@ const PIX_FORMATS: Record<PixKey['tipo'], (key: string) => boolean> = {
 
 function normalizePixKey({ tipo, chave }: PixKey): PixKey {
   if (tipo === 'CNPJ') return { tipo, chave: normalizeCnpj(chave) };
-  if (tipo === 'CPF') return { tipo, chave: chave.replaceAll(/[\s.-]/g, '') };
   if (tipo === 'TELEFONE') return { tipo, chave: chave.replaceAll(/[\s()-]/g, '') };
   return { tipo, chave: chave.trim().toLowerCase() };
 }
@@ -55,7 +53,7 @@ function normalizePixKey({ tipo, chave }: PixKey): PixKey {
 /** A titularidade é conferida até onde a chave deixa: a de CNPJ tem de ser a do próprio favorecido. */
 export function checkBankDetails(
   { conta, chavePix }: BankDetails,
-  { documento, papeis }: Pick<Partner, 'documento' | 'papeis'>,
+  { documento }: Pick<Partner, 'documento'>,
 ): BankDetails {
   if (!conta && !chavePix) {
     throw new AppError('invalid', 'DADOS_BANCARIOS_VAZIOS', 'Informe a conta bancária ou a chave PIX');
@@ -66,9 +64,7 @@ export function checkBankDetails(
   if (!PIX_FORMATS[key.tipo](key.chave)) {
     throw new AppError('invalid', 'CHAVE_PIX_INVALIDA', 'Chave PIX inválida para o tipo escolhido');
   }
-  const ofSomeoneElse =
-    (key.tipo === 'CNPJ' && key.chave !== documento) || (key.tipo === 'CPF' && papeis.includes('PJ'));
-  if (ofSomeoneElse) {
+  if (key.tipo === 'CNPJ' && key.chave !== documento) {
     throw new AppError(
       'invalid',
       'TITULARIDADE_DIVERGENTE',
