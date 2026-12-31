@@ -1,5 +1,9 @@
 @import 'tailwindcss';
 @import './tokens.css';
+/* Só os pesos que o DESIGN usa. O pacote traz os arquivos: nada vem de outro site. */
+@import '@fontsource/sora/latin-600.css';
+@import '@fontsource/source-sans-3/latin-400.css';
+@import '@fontsource/source-sans-3/latin-600.css';
 
 /* Liga os tokens do DESIGN UI-UX às classes do Tailwind (bg-surface, text-muted...). */
 @theme inline {
@@ -16,6 +20,10 @@
   --color-on-action: var(--on-action);
   --color-success: var(--success);
   --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-selected: var(--selected);
+  --color-link: var(--link);
+  --color-accent: var(--accent);
 
   --font-heading: Sora, system-ui, sans-serif;
   --font-body: 'Source Sans 3', system-ui, sans-serif;
@@ -28,6 +36,8 @@
   --text-section--line-height: 1.75rem;
   --text-control: 0.9375rem;
   --text-control--line-height: 1.25rem;
+  --text-help: 0.875rem;
+  --text-help--line-height: 1.25rem;
 
   --radius-control: 8px;
   --radius-panel: 12px;

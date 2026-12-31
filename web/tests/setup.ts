@@ -5,7 +5,8 @@ import { afterEach, beforeEach, vi } from 'vitest';
 beforeEach(() => {
   localStorage.clear();
   delete document.documentElement.dataset['theme'];
-  // O jsdom não tem matchMedia.
+  // O jsdom não tem scrollTo nem matchMedia.
+  vi.stubGlobal('scrollTo', () => {});
   vi.stubGlobal('matchMedia', () => ({
     matches: false,
     addEventListener: () => {},

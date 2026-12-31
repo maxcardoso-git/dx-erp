@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { fetchReadiness } from '../../api/readiness';
 import { Button } from '../../shared/ui/Button';
+import { PageTitle } from '../../shared/ui/PageTitle';
 
 type Status = 'checking' | 'ready' | 'unavailable';
 
@@ -8,7 +9,7 @@ const MESSAGES: Record<Status, { title: string; text: string }> = {
   checking: { title: 'Verificando o sistema…', text: 'Isso leva alguns segundos.' },
   ready: {
     title: 'O sistema está pronto',
-    text: 'O servidor e o banco de dados respondem. A entrada com a sua conta ainda não faz parte desta versão.',
+    text: 'O servidor e o banco de dados respondem.',
   },
   unavailable: {
     title: 'O sistema não está pronto',
@@ -39,9 +40,7 @@ export function SystemStatus() {
 
   return (
     <div className="max-w-160">
-      <h1 className="font-heading text-page-narrow font-semibold text-title sm:text-page">
-        Situação do sistema
-      </h1>
+      <PageTitle>Situação do sistema</PageTitle>
       <section
         aria-label="Resultado da verificação"
         className="mt-6 rounded-panel border border-divider bg-surface p-4 sm:p-6"
