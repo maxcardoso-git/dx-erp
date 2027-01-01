@@ -2,7 +2,9 @@ import { queryOptions } from '@tanstack/react-query';
 import { accessApi, api, hasAccessToken, renewSession, setAccessToken, unwrap } from './client';
 import type { paths } from './schema';
 
-type Me = paths['/api/auth/v1/me']['get']['responses'][200]['content']['application/json'];
+/** Pessoa, empresa e permissões de quem entrou. */
+export type Me =
+  paths['/api/auth/v1/me']['get']['responses'][200]['content']['application/json'];
 
 /** Dados para ligar o aplicativo autenticador na primeira entrada. */
 export interface SecondFactorSetup {

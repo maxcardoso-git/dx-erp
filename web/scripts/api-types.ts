@@ -7,7 +7,18 @@ import openapiTS, { astToString, type OpenAPI3 } from 'openapi-typescript';
 /** Só as rotas que a Web chama. Tela que usa outra parte da API acrescenta aqui. */
 const USED = ['/api/auth/v1/login', '/api/auth/v1/refresh', '/api/auth/v1/logout']
   .concat(['/api/auth/v1/convites/aceitar', '/api/auth/v1/2fa/setup', '/api/auth/v1/2fa/confirm'])
-  .concat(['/api/auth/v1/me']);
+  .concat(['/api/auth/v1/me'])
+  .concat(['/api/admin/v1/clientes', '/api/admin/v1/clientes/{id}'])
+  .concat(['/api/admin/v1/fornecedores', '/api/admin/v1/fornecedores/{id}'])
+  .concat(['/api/admin/v1/cnpj/{cnpj}', '/api/admin/v1/fornecedores/{id}/dados-bancarios'])
+  .concat(['/api/admin/v1/fornecedores/{id}/dados-bancarios/confirmar'])
+  .concat(['/api/admin/v1/plano-contas', '/api/admin/v1/plano-contas/{id}'])
+  .concat(['/api/admin/v1/centros-custo', '/api/admin/v1/centros-custo/{id}'])
+  .concat(['/api/admin/v1/parametros-fiscais', '/api/admin/v1/parametros-fiscais/{id}'])
+  .concat(['/api/admin/v1/alcadas', '/api/admin/v1/alcadas/{id}'])
+  .concat(['/api/app/v1/aprovacoes/pendentes', '/api/app/v1/aprovacoes/{id}/decidir'])
+  .concat(['/api/app/v1/contratos/{id}'])
+  .concat(['/api/admin/v1/auditoria', '/api/admin/v1/auditoria/verificar-cadeia']);
 
 const TARGET = new URL('../src/api/schema.d.ts', import.meta.url);
 

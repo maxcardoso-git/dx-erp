@@ -21,6 +21,7 @@
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-danger: var(--danger);
+  --color-on-danger: var(--on-danger);
   --color-selected: var(--selected);
   --color-link: var(--link);
   --color-accent: var(--accent);
