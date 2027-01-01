@@ -31,6 +31,8 @@ export interface CatalogRepository {
   hasOverlap(rate: TaxRate): Promise<boolean>;
   createTaxRate(rate: TaxRate): Promise<void>;
   updateTaxRate(rate: TaxRate): Promise<void>;
+  /** Avisa quem calcula com alíquotas, na mesma transação da mudança. */
+  publishTaxRateChange(id: string): Promise<void>;
 
   audit(entry: AuditEntry): Promise<void>;
 }

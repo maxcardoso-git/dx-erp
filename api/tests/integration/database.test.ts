@@ -65,6 +65,15 @@ const SEED: Record<string, string> = {
     VALUES ($1::uuid, $1::uuid, $1::uuid, 0, 'ENTRADA', 1, '2026-01', '2026-01')`,
   linha_receita: `INSERT INTO linha_receita (id, empresa_id, cronograma_id, competencia, valor, condicao)
     VALUES ($1::uuid, $1::uuid, $1::uuid, '2026-01', 1, 0)`,
+  item_custo: `INSERT INTO item_custo (id, empresa_id, contrato_id, tipo, descricao)
+    VALUES ($1::uuid, $1::uuid, $1::uuid, 'OUTRO', 'Teste')`,
+  plano_custo: `INSERT INTO plano_custo (id, empresa_id, contrato_id, versao, tipo, competencia_referencia)
+    VALUES ($1::uuid, $1::uuid, $1::uuid, 1, 'BASELINE', '2026-01')`,
+  linha_custo: `INSERT INTO linha_custo (empresa_id, contrato_id, plano_id, item_id, competencia, ordem, valor)
+    VALUES ($1::uuid, $1::uuid, $1::uuid, $1::uuid, '2026-01', 0, 1)`,
+  margem_contrato: `INSERT INTO margem_contrato (empresa_id, contrato_id, cenario, competencia, receita_bruta,
+      impostos, custos)
+    VALUES ($1::uuid, $1::uuid, 'ATUAL', '2026-01', 1, 0, 1)`,
   arquivo: `INSERT INTO arquivo (id, empresa_id, nome, tipo, tamanho, sha256, enviado_por, enviado_em)
     VALUES ($1::uuid, $1::uuid, 'nota.xml', 'XML', 1, repeat('0', 64), gen_random_uuid(), now())`,
   arquivo_conteudo: `INSERT INTO arquivo_conteudo (arquivo_id, empresa_id, conteudo)

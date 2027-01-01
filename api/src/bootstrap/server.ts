@@ -57,9 +57,12 @@ const app = createApp({
 });
 const worker = new Worker({
   prisma,
-  jobs: { ...jobs, ...registries.jobs, ...approvals.jobs, ...documents.jobs },
+  jobs: { ...jobs, ...registries.jobs, ...approvals.jobs, ...contracts.jobs, ...documents.jobs },
   consumers: contracts.consumers,
-  daily: { 'identity.verificar_auditoria': (empresaId) => identity.audit.assertIntact(empresaId) },
+  daily: {
+    'identity.verificar_auditoria': (empresaId) => identity.audit.assertIntact(empresaId),
+    'contracts.conferir_margem': (empresaId) => contracts.margins.assertConsistent(empresaId),
+  },
   onError: (info) => {
     app.log.error(info, 'falha na fila');
     metrics.failure(info.type ?? 'fila', info.reason);

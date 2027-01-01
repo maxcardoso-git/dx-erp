@@ -10,7 +10,9 @@ import type { ApprovalRules } from '../modules/approvals/application/approval-ru
 import { registerCatalogRoutes } from '../modules/catalog/adapters/inbound/catalog-routes.js';
 import type { FinancialCatalog } from '../modules/catalog/application/financial-catalog.js';
 import { registerContractRoutes } from '../modules/contracts/adapters/inbound/contract-routes.js';
+import { registerCostRoutes } from '../modules/contracts/adapters/inbound/cost-routes.js';
 import type { ContractRegistry } from '../modules/contracts/application/contract-registry.js';
+import type { CostRegistry } from '../modules/contracts/application/cost-registry.js';
 import { registerFileRoutes } from '../modules/documents/adapters/inbound/file-routes.js';
 import type { FileStorage } from '../modules/documents/application/file-storage.js';
 import { registerIdentityAdminRoutes } from '../modules/identity/adapters/inbound/admin-routes.js';
@@ -48,6 +50,7 @@ export interface ApprovalServices {
 
 export interface ContractServices {
   contracts: ContractRegistry;
+  costs: CostRegistry;
 }
 
 export interface DocumentServices {
@@ -108,6 +111,7 @@ function registerApi(
         async (scope) => {
           registerApprovalRequestRoutes(scope, approvalRequests);
           registerContractRoutes(scope, services.contracts);
+          registerCostRoutes(scope, services.costs);
         },
         { prefix: '/app/v1' },
       );

@@ -97,8 +97,19 @@ const contractBody = (changes: object = {}) => ({
 
 const create = (changes: object = {}): Promise<Saved> => ok(request(sales, 'POST', '', contractBody(changes)));
 const open = (id: string): Promise<Saved> => ok(request(sales, 'GET', `/${id}`));
-const submit = ({ id, version }: Saved, who = sales): Promise<Saved> =>
-  ok(request(who, 'POST', `/${id}/submeter`, { version }));
+const planCosts = ({ id, version }: Saved, who = sales): Promise<Saved> =>
+  ok(
+    request(who, 'PUT', `/${id}/custos`, {
+      version,
+      itens: [{ tipo: 'MAO_DE_OBRA', descricao: 'Equipe', meses: [{ competencia: '2026-01', valor: '500' }] }],
+    }),
+  );
+
+/** Monta os custos, que o envio exige, e envia o contrato. */
+async function submit(contract: Saved, who = sales): Promise<Saved> {
+  const { version } = await planCosts(contract);
+  return ok(request(who, 'POST', `/${contract.id}/submeter`, { version }));
+}
 
 /** Decide o pedido que está valendo para o documento e entrega a decisão a quem a espera. */
 async function decide(documentoId: string, who: Person, body: object = {}): Promise<LightMyRequestResponse> {
@@ -189,6 +200,18 @@ describe('criar e enviar o contrato (R6)', () => {
     await submit(fixed);
     await approve(id);
     expect((await open(id)).status).toBe('ATIVO');
+  });
+});
+
+describe('o envio exige o plano de custos', () => {
+  it('sem plano, o contrato é recusado e continua em rascunho', async () => {
+    const draft = await create();
+    expectRefusal(
+      await request(sales, 'POST', `/${draft.id}/submeter`, { version: 1 }),
+      422,
+      'PLANO_CUSTO_AUSENTE',
+    );
+    expect((await open(draft.id)).status).toBe('RASCUNHO');
   });
 });
 

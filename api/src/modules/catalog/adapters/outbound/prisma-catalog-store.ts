@@ -1,6 +1,7 @@
 import type { Prisma, PrismaClient } from '../../../../generated/prisma/client.js';
 import type { TenantContext } from '../../../../shared/application/request-context.js';
 import { AppError } from '../../../../shared/domain/errors.js';
+import { newId } from '../../../../shared/domain/ids.js';
 import { recordAudit, withTenant, type Transaction } from '../../../../shared/infrastructure/database.js';
 import {
   isForeignKeyViolation,
@@ -130,6 +131,19 @@ function createRepository(tx: Transaction, context: TenantContext): CatalogRepos
     async updateTaxRate(rate) {
       const { id, ...data } = toColumns(rate);
       await tx.parametroFiscal.update({ where: { id }, data });
+    },
+
+    async publishTaxRateChange(id) {
+      await tx.outboxEvent.create({
+        data: {
+          id: newId(),
+          empresaId,
+          type: 'AliquotaAlterada',
+          aggregateId: id,
+          payload: { parametroFiscalId: id },
+          occurredAt: new Date(),
+        },
+      });
     },
 
     audit: (entry) => recordAudit(tx, context, entry),
