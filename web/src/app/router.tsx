@@ -1,12 +1,12 @@
-import { createRootRoute, createRoute, createRouter } from '@tanstack/react-router';
+import { createRoute, createRouter } from '@tanstack/react-router';
 import { AcceptInvite } from '../features/access/AcceptInvite';
-import { RequireSession } from '../features/access/RequireSession';
+import { ApprovalsPage } from '../features/approvals/ApprovalsPage';
+import { AuditPage } from '../features/audit/AuditPage';
+import { toAuditFilters } from '../features/audit/filters';
 import { Home } from '../features/home/Home';
 import { SystemStatus } from '../features/status/SystemStatus';
-import { NotFound } from '../shared/ui/NotFound';
-import { Shell } from './Shell';
-
-const root = createRootRoute({ component: Shell, notFoundComponent: NotFound });
+import { root, signedIn } from './baseRoutes';
+import { registryRoutes } from './registryRoutes';
 
 const status = createRoute({
   getParentRoute: () => root,
@@ -20,16 +20,34 @@ const invite = createRoute({
   component: AcceptInvite,
 });
 
-/** Tudo abaixo daqui pede entrada. O endereço aberto é mantido. */
-const signedIn = createRoute({
-  getParentRoute: () => root,
-  id: 'com-sessao',
-  component: RequireSession,
-});
-
 const home = createRoute({ getParentRoute: () => signedIn, path: '/', component: Home });
 
-const routeTree = root.addChildren([status, invite, signedIn.addChildren([home])]);
+const approvals = createRoute({
+  getParentRoute: () => signedIn,
+  path: '/aprovacoes',
+  component: ApprovalsPage,
+});
+
+const audit = createRoute({
+  getParentRoute: () => signedIn,
+  path: '/auditoria',
+  validateSearch: toAuditFilters,
+  component: function Audit() {
+    const navigate = audit.useNavigate();
+    return (
+      <AuditPage
+        filters={audit.useSearch()}
+        onFilter={(filters) => void navigate({ search: filters })}
+      />
+    );
+  },
+});
+
+const routeTree = root.addChildren([
+  status,
+  invite,
+  signedIn.addChildren([home, approvals, registryRoutes, audit]),
+]);
 
 export function createAppRouter() {
   return createRouter({ routeTree });

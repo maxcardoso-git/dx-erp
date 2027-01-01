@@ -1,4 +1,3 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import {
   changeBankDetails,
@@ -6,10 +5,10 @@ import {
   type BankChange,
   type BankDetails,
 } from '../../api/partners';
-import { showFieldErrors } from '../../shared/serverErrors';
 import { Form } from '../../shared/ui/Form';
 import { SelectField } from '../../shared/ui/SelectField';
 import { TextField } from '../../shared/ui/TextField';
+import { useSave } from '../../shared/useSave';
 import { BANK_ACCOUNT_TYPES, PIX_KEY_TYPES } from './labels';
 
 interface BankDetailsFormProps {
@@ -49,7 +48,6 @@ function toBody({ codigo, version, conta, chave_pix }: BankValues, withAccount: 
 
 /** Pede o segundo fator na hora: uma sessão aberta e esquecida não basta para trocar a conta. */
 export function BankDetailsForm({ id, details, onClose }: BankDetailsFormProps) {
-  const client = useQueryClient();
   const { register, handleSubmit, setError, formState } = useForm<BankValues>({
     mode: 'onTouched',
     defaultValues: {
@@ -60,11 +58,11 @@ export function BankDetailsForm({ id, details, onClose }: BankDetailsFormProps) 
     },
   });
   const { errors } = formState;
-  const save = useMutation({
-    mutationFn: (values: BankValues) => changeBankDetails(id, toBody(values, hasAccount(values))),
-    onSuccess: () => onClose(true),
-    onError: (error) => showFieldErrors(error, setError),
-    onSettled: () => client.invalidateQueries({ queryKey: PARTNERS_KEY }),
+  const save = useSave({
+    save: (values) => changeBankDetails(id, toBody(values, hasAccount(values))),
+    reload: PARTNERS_KEY,
+    setError,
+    onSaved: () => onClose(true),
   });
 
   /** A conta pode ficar toda em branco se houver chave PIX, mas não pela metade. */

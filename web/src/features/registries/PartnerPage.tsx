@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useForm, type FieldErrors, type UseFormRegister } from 'react-hook-form';
@@ -10,7 +10,6 @@ import {
   type PartnerGroup,
 } from '../../api/partners';
 import { formatCnpj } from '../../shared/format';
-import { showFieldErrors } from '../../shared/serverErrors';
 import { Button } from '../../shared/ui/Button';
 import { Details } from '../../shared/ui/Details';
 import { Form } from '../../shared/ui/Form';
@@ -18,6 +17,7 @@ import { LoadState } from '../../shared/ui/LoadState';
 import { PageTitle } from '../../shared/ui/PageTitle';
 import { SelectField } from '../../shared/ui/SelectField';
 import { SuccessNotice } from '../../shared/ui/SuccessNotice';
+import { useSave } from '../../shared/useSave';
 import { usePermissions } from '../access/permissions';
 import { PARTNER_ROLES, PARTNER_STATUS, PAYMENT_METHODS, TAX_REGIMES } from './labels';
 import { PartnerFields } from './PartnerFields';
@@ -118,18 +118,17 @@ interface PartnerEditorProps {
 }
 
 function PartnerEditor({ group, partner, onClose }: PartnerEditorProps) {
-  const client = useQueryClient();
   const { register, handleSubmit, setError, formState } = useForm<EditorValues>({
     mode: 'onTouched',
     // A versão fica a do momento em que a pessoa abriu: a mudança de outra não é desfeita sem aviso.
     defaultValues: { ...toValues(partner), status: partner.status, version: partner.version },
   });
-  const save = useMutation({
-    mutationFn: ({ status, version, ...values }: EditorValues) =>
+  const save = useSave({
+    save: ({ status, version, ...values }) =>
       changePartner(group, partner.id, { version, status, ...toBody(values) }),
-    onSuccess: () => onClose(true),
-    onError: (error) => showFieldErrors(error, setError),
-    onSettled: () => client.invalidateQueries({ queryKey: PARTNERS_KEY }),
+    reload: PARTNERS_KEY,
+    setError,
+    onSaved: () => onClose(true),
   });
 
   return (
