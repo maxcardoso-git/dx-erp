@@ -16,6 +16,8 @@ const configSchema = z
     APP_URL: z.url({ protocol: /^https?$/ }).transform((url) => url.replace(/\/+$/, '')),
     SMTP_URL: z.url({ protocol: /^smtps?$/ }),
     MAIL_FROM: z.string().min(3),
+    /** O antivírus. Sem resposta dele, todo arquivo enviado continua bloqueado. */
+    CLAMAV_URL: z.url({ protocol: /^tcp$/ }).refine((url) => new URL(url).port !== ''),
     /** Proxies na frente do Backend. Um número maior que o real deixa forjar o endereço de quem chama. */
     TRUSTED_PROXIES: z.coerce.number().int().min(0).max(5).default(1),
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),

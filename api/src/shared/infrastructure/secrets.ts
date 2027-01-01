@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes, timingSafeEqual } from 'node:crypto';
 
 /** Uso de cada chave derivada. Uma chave por uso: o que serve a um não abre o outro. */
-type Purpose = 'dados' | 'convite';
+type Purpose = 'dados' | 'convite' | 'arquivo';
 
 export interface Secrets {
   /** `owner` amarra o texto cifrado ao registro: copiado para outro, ele não abre. */
@@ -11,18 +11,31 @@ export interface Secrets {
   verify: (text: string, signature: string) => boolean;
 }
 
+function deriveKey(masterKey: Buffer, purpose: Purpose): Buffer {
+  return Buffer.from(hkdfSync('sha256', masterKey, '', `supply:${purpose}`, 32));
+}
+
+/** Assina o que vai em um endereço, para que ninguém o invente nem altere. */
+export function createSigner(masterKey: Buffer, purpose: Purpose): Pick<Secrets, 'sign' | 'verify'> {
+  const key = deriveKey(masterKey, purpose);
+  const sign = (text: string): string => createHmac('sha256', key).update(text).digest('base64url');
+  return {
+    sign,
+    verify(text, signature) {
+      const expected = Buffer.from(sign(text));
+      const received = Buffer.from(signature);
+      return expected.length === received.length && timingSafeEqual(expected, received);
+    },
+  };
+}
+
 /** AES-256-GCM (03 segurança, seção 5). O texto cifrado leva a identificação da chave, para a troca. */
 export function createSecrets(masterKey: Buffer): Secrets {
-  const derive = (purpose: Purpose): Buffer =>
-    Buffer.from(hkdfSync('sha256', masterKey, '', `supply:${purpose}`, 32));
-  const dataKey = derive('dados');
-  const inviteKey = derive('convite');
+  const dataKey = deriveKey(masterKey, 'dados');
   const keyId = createHmac('sha256', dataKey).update('id').digest('hex').slice(0, 8);
 
-  const sign = (text: string): string =>
-    createHmac('sha256', inviteKey).update(text).digest('base64url');
-
   return {
+    ...createSigner(masterKey, 'convite'),
     encrypt(text, owner) {
       const iv = randomBytes(12);
       const cipher = createCipheriv('aes-256-gcm', dataKey, iv).setAAD(Buffer.from(owner));
@@ -38,12 +51,6 @@ export function createSecrets(masterKey: Buffer): Secrets {
         .setAAD(Buffer.from(owner))
         .setAuthTag(tag);
       return Buffer.concat([decipher.update(content), decipher.final()]).toString('utf8');
-    },
-    sign,
-    verify(text, signature) {
-      const expected = Buffer.from(sign(text));
-      const received = Buffer.from(signature);
-      return expected.length === received.length && timingSafeEqual(expected, received);
     },
   };
 }

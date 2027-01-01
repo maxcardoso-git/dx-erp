@@ -34,6 +34,8 @@ Com `-e ALCADA_PROVISORIA=sim`, a empresa já nasce com a regra provisória de a
 
 `TEST_DATABASE_ADMIN_URL=postgresql://postgres:SENHA@localhost:5432/postgres npm run test:integration`
 
+O teste com antivírus de verdade só roda com `TEST_CLAMAV_URL=tcp://localhost:3310`, e o CI deve sempre informá-la. Sem ela, os outros testes de arquivos usam um servidor que fala como o ClamAV.
+
 Os dois arquivos do OpenAPI saem de `npm run --silent openapi > arquivo.json`, depois de `npm run build`: um no código em uso, outro no código novo.
 
 ## Pastas
@@ -55,6 +57,7 @@ A migração usa `DATABASE_MIGRATION_URL`, com o dono das tabelas. O Backend usa
 | `supply_banco_disponivel` | 0: as medidas da fila e do WAL não puderam ser lidas |
 | `supply_fila_atraso_segundos` | `evento` acima de 300, `tarefa` acima de 900 |
 | `supply_wal_idade_segundos` | Acima de 600. Sem valor, nenhum WAL foi copiado ainda |
+| `supply_falhas_total` com `tipo="documents.verificar_arquivo"` | Qualquer aumento: o antivírus não respondeu. São três tentativas; depois, peça outra verificação na tela ou em `/arquivos/{id}/verificar` |
 | `supply_auditoria_integra` | 0: alguém mexeu na auditoria. Administradores e Auditores também recebem e-mail |
 
 O monitor deve guardar `supply_auditoria_registros`: o valor é o número de registros, e `hash` é o do último. Para descobrir uma cadeia refeita por inteiro, abra `/api/admin/v1/auditoria/verificar-cadeia?ate_registro=N` com o número guardado e compare `ultimo_hash` com o `hash` guardado.
@@ -71,5 +74,6 @@ O Backend não inicia se faltar uma obrigatória.
 | `APP_URL` | Endereço que as pessoas abrem. Fora do ambiente local, exige HTTPS |
 | `SMTP_URL` | Em homologação, só a caixa de teste: `smtp://mailpit:1025` |
 | `MAIL_FROM` | Remetente dos e-mails |
+| `CLAMAV_URL` | O antivírus, como `tcp://clamav:3310`. Sem resposta dele, os arquivos enviados continuam bloqueados e o resto funciona |
 | `TRUSTED_PROXIES` | Servidores na frente do Backend. O padrão é 1, a Web. Use 2 quando um servidor de entrada faz o HTTPS e escreve `X-Forwarded-For`. Um número maior que o real deixa forjar o endereço de quem chama |
 | `PORT`, `LOG_LEVEL` | Opcionais: 3000 e `info` |

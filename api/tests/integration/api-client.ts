@@ -5,9 +5,11 @@ import { createApp } from '../../src/bootstrap/app.js';
 import { composeApprovals } from '../../src/bootstrap/approvals.js';
 import { createCompany } from '../../src/bootstrap/company.js';
 import { composeContracts } from '../../src/bootstrap/contracts.js';
+import { composeDocuments } from '../../src/bootstrap/documents.js';
 import { composeIdentity } from '../../src/bootstrap/identity.js';
 import { composeRegistries } from '../../src/bootstrap/registries.js';
 import type { ApprovalGate } from '../../src/modules/approvals/application/ports/approvals.js';
+import type { VirusScanner } from '../../src/modules/documents/application/ports/documents.js';
 import type { AuditTrail } from '../../src/modules/identity/application/audit-trail.js';
 import {
   simulatedCnpjLookup,
@@ -50,6 +52,10 @@ const anyAddress = (): string => `10.${randomInt(256)}.${randomInt(256)}.${rando
 export class ApiClient {
   readonly app: FastifyInstance;
   readonly mails: Array<{ to: string; text: string }> = [];
+  /** As falhas de tarefas, que em uso viram alerta. */
+  readonly failures: Array<{ type: string; reason: string }> = [];
+  /** O antivírus. Libera tudo, até o teste dizer outra coisa. */
+  scan: VirusScanner = async () => 'LIMPO';
   /** Quanto o relógio do Backend está adiantado, em milissegundos. */
   ahead = 0;
   /** A consulta de CNPJ deixa de responder. */
@@ -91,17 +97,24 @@ export class ApiClient {
       },
     });
     this.payees = registries.payees;
+    const documents = composeDocuments({ ...common, masterKey, scan: (content) => this.scan(content) });
     this.app = createApp({
       isReady: async () => true,
-      services: { ...identity, ...registries.services, ...approvals.services, ...contracts.services },
+      services: {
+        ...identity,
+        ...registries.services,
+        ...approvals.services,
+        ...contracts.services,
+        ...documents.services,
+      },
       metrics,
       trustedProxies: 1,
     });
     this.#worker = new Worker({
       prisma: this.#prisma,
-      jobs: { ...jobs, ...registries.jobs, ...approvals.jobs },
+      jobs: { ...jobs, ...registries.jobs, ...approvals.jobs, ...documents.jobs },
       consumers: contracts.consumers,
-      onError: () => undefined,
+      onError: ({ type = 'fila', reason }) => this.failures.push({ type, reason }),
     });
     this.#audit = identity.audit;
   }
@@ -153,6 +166,28 @@ export class ApiClient {
         ...options.headers,
       },
       ...(options.body && { payload: options.body }),
+    });
+  }
+
+  /** Envia um arquivo como o formulário do navegador envia. */
+  upload(person: Person, nome: string, conteudo: Uint8Array | string): Promise<LightMyRequestResponse> {
+    const limit = '----teste';
+    return this.app.inject({
+      method: 'POST',
+      url: '/api/app/v1/arquivos',
+      headers: {
+        'x-forwarded-for': anyAddress(),
+        authorization: `Bearer ${person.session.accessToken}`,
+        'content-type': `multipart/form-data; boundary=${limit}`,
+      },
+      payload: Buffer.concat([
+        Buffer.from(
+          `--${limit}\r\nContent-Disposition: form-data; name="arquivo"; filename="${nome}"\r\n` +
+            'Content-Type: application/octet-stream\r\n\r\n',
+        ),
+        Buffer.from(conteudo),
+        Buffer.from(`\r\n--${limit}--\r\n`),
+      ]),
     });
   }
 

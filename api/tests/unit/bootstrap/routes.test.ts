@@ -71,6 +71,11 @@ const EXPECTED: Record<string, SystemProfile[] | 'public'> = {
   'PUT /api/admin/v1/alcadas/{id}': ADMIN,
   'GET /api/app/v1/aprovacoes/pendentes': [...READ_FINANCE, 'GESTOR_CONTRATO'],
   'POST /api/app/v1/aprovacoes/{id}/decidir': ['ADMINISTRADOR', 'FINANCEIRO', 'GESTOR_CONTRATO'],
+  'POST /api/app/v1/arquivos': ['ADMINISTRADOR', 'FINANCEIRO'],
+  'GET /api/app/v1/arquivos/{id}': READ_FINANCE,
+  'POST /api/app/v1/arquivos/{id}/verificar': ['ADMINISTRADOR', 'FINANCEIRO'],
+  'GET /api/app/v1/arquivos/{id}/link': READ_FINANCE,
+  'GET /api/app/v1/arquivos/baixar': 'public',
   'GET /api/app/v1/contratos': READ_CONTRACTS,
   'POST /api/app/v1/contratos': WRITE_CONTRACTS,
   'GET /api/app/v1/contratos/{id}': READ_CONTRACTS,
@@ -97,6 +102,7 @@ const services = {
   approvalRules: useCases,
   approvalRequests: useCases,
   contracts: useCases,
+  files: useCases,
   authentication: new Proxy(
     {
       // O token do teste é o nome do perfil.

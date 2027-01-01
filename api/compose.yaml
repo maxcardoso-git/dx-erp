@@ -42,6 +42,7 @@ services:
       APP_URL: http://localhost:8080
       SMTP_URL: smtp://mailpit:1025
       MAIL_FROM: supply@empresa.test
+      CLAMAV_URL: tcp://clamav:3310
     restart: unless-stopped
     depends_on:
       migrate:
@@ -56,6 +57,15 @@ services:
     ports:
       - "127.0.0.1:8025:8025"
 
+  # Antivírus. Na primeira vez baixa as definições, e até lá os arquivos ficam em verificação.
+  clamav:
+    image: clamav/clamav:1.4
+    restart: unless-stopped
+    volumes:
+      - clamav:/var/lib/clamav
+    ports:
+      - "127.0.0.1:3310:3310"
+
   web:
     build: ${WEB_CONTEXT:-../web}
     image: supply-web:local
@@ -69,4 +79,5 @@ services:
         condition: service_healthy
 
 volumes:
+  clamav:
   db:
