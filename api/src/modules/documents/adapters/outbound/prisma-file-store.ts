@@ -20,9 +20,10 @@ export function createFileStore(prisma: PrismaClient): FileStore {
       const { empresaId } = context;
       await withTenant(prisma, context, async (tx) => {
         await tx.arquivo.create({ data: { ...file, empresaId } });
-        await tx.arquivoConteudo.create({
-          data: { arquivoId: file.id, empresaId, conteudo: new Uint8Array(content) },
-        });
+        // O create do Prisma pede de volta o que gravou: com 20 MB, passa do limite de 5 s do banco.
+        await tx.$executeRaw`
+          INSERT INTO arquivo_conteudo (arquivo_id, empresa_id, conteudo)
+          VALUES (${file.id}::uuid, ${empresaId}::uuid, ${new Uint8Array(content)})`;
         await recordAudit(tx, context, {
           action: 'documents.arquivo.enviado',
           entity: 'arquivo',
