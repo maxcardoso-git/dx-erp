@@ -49,6 +49,22 @@ const SEED: Record<string, string> = {
   solicitacao_aprovacao: `INSERT INTO solicitacao_aprovacao (id, empresa_id, tipo_documento, documento_id,
       valor, conteudo_hash, autor_id, solicitante_id, niveis, prazo_horas, expira_em)
     VALUES ($1::uuid, $1::uuid, 'COMPRA', $1::uuid, 1, repeat('0', 64), $1::uuid, $1::uuid, '[]', 48, now())`,
+  numerador: `INSERT INTO numerador (empresa_id, serie, ultimo) VALUES ($1, 'CT-2026', 1)`,
+  contrato: `INSERT INTO contrato (id, empresa_id, numero, cliente_id, nome, tipo, centro_custo_id, gestor_id,
+      assinatura, inicio_vigencia, inicio_faturamento, fim_vigencia, valor_total, condicao_pgto_dias,
+      forma_pagamento, criado_por, updated_at)
+    VALUES ($1::uuid, $1::uuid, 'CT-2026-0001', $1::uuid, 'Contrato Fictício', 'PROJETO', $1::uuid, $1::uuid,
+      '2026-01-01', '2026-01-01', '2026-01-01', '2026-12-31', 1, 30, 'PIX', $1::uuid, now())`,
+  aditivo: `INSERT INTO aditivo (id, empresa_id, contrato_id, numero, descricao, vigente_desde, status, criado_por)
+    VALUES ($1::uuid, $1::uuid, $1::uuid, 1, 'Teste', '2026-02-01', 'RECUSADO', $1::uuid)`,
+  cronograma_receita: `INSERT INTO cronograma_receita (id, empresa_id, contrato_id, versao, tipo,
+      competencia_referencia, valor_total, fim_vigencia)
+    VALUES ($1::uuid, $1::uuid, $1::uuid, 1, 'BASELINE', '2026-01', 1, '2026-12-31')`,
+  condicao_comercial: `INSERT INTO condicao_comercial (id, empresa_id, cronograma_id, ordem, tipo, valor,
+      competencia_inicio, competencia_fim)
+    VALUES ($1::uuid, $1::uuid, $1::uuid, 0, 'ENTRADA', 1, '2026-01', '2026-01')`,
+  linha_receita: `INSERT INTO linha_receita (id, empresa_id, cronograma_id, competencia, valor, condicao)
+    VALUES ($1::uuid, $1::uuid, $1::uuid, '2026-01', 1, 0)`,
   lancamento_teste: `INSERT INTO lancamento_teste (id, empresa_id, competencia)
     VALUES (gen_random_uuid(), $1, '2026-01')`,
 };

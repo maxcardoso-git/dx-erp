@@ -4,6 +4,7 @@ import { generateSync } from 'otplib';
 import { createApp } from '../../src/bootstrap/app.js';
 import { composeApprovals } from '../../src/bootstrap/approvals.js';
 import { createCompany } from '../../src/bootstrap/company.js';
+import { composeContracts } from '../../src/bootstrap/contracts.js';
 import { composeIdentity } from '../../src/bootstrap/identity.js';
 import { composeRegistries } from '../../src/bootstrap/registries.js';
 import type { ApprovalGate } from '../../src/modules/approvals/application/ports/approvals.js';
@@ -12,6 +13,7 @@ import {
   simulatedCnpjLookup,
   unavailableCnpjLookup,
 } from '../../src/modules/parties/adapters/outbound/cnpj-lookup.js';
+import { isValidCnpj } from '../../src/modules/parties/domain/cnpj.js';
 import { SYSTEM_PROFILES, type SystemProfile } from '../../src/shared/domain/access.js';
 import { createPrismaClient, withTenant, type Transaction } from '../../src/shared/infrastructure/database.js';
 import type { PayeeGuard } from '../../src/modules/parties/application/ports/bank.js';
@@ -79,6 +81,7 @@ export class ApiClient {
     const { jobs, ...identity } = composeIdentity({ ...common, metrics, masterKey });
     const approvals = composeApprovals(common);
     this.approvals = approvals.gate;
+    const contracts = composeContracts({ ...common, approvals: approvals.gate });
     const registries = composeRegistries({
       ...common,
       masterKey,
@@ -90,13 +93,14 @@ export class ApiClient {
     this.payees = registries.payees;
     this.app = createApp({
       isReady: async () => true,
-      services: { ...identity, ...registries.services, ...approvals.services },
+      services: { ...identity, ...registries.services, ...approvals.services, ...contracts.services },
       metrics,
       trustedProxies: 1,
     });
     this.#worker = new Worker({
       prisma: this.#prisma,
       jobs: { ...jobs, ...registries.jobs, ...approvals.jobs },
+      consumers: contracts.consumers,
       onError: () => undefined,
     });
     this.#audit = identity.audit;
@@ -228,6 +232,16 @@ export class ApiClient {
     const me = await this.call('GET', '/auth/v1/me', { token: session.accessToken });
     return { email, usuarioId: me.json().usuario.id, session, ...(segredo && { segredo }) };
   }
+}
+
+/** Um CNPJ fictício, diferente a cada chamada, com os dígitos verificadores certos. */
+export function newCnpj(): string {
+  const base = `99${String(randomInt(1e10)).padStart(10, '0')}`;
+  for (let digits = 0; digits < 100; digits += 1) {
+    const cnpj = `${base}${String(digits).padStart(2, '0')}`;
+    if (isValidCnpj(cnpj)) return cnpj;
+  }
+  throw new Error('Nenhum dígito verificador serve');
 }
 
 export function sessionOf(response: LightMyRequestResponse): Session {

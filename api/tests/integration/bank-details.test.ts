@@ -87,7 +87,7 @@ describe('troca de dados bancários (R12)', () => {
 
   it.each(['FORNECEDOR', 'PJ'])('%s não recebe por chave PIX que é um CPF', async (papel) => {
     const created = await call('POST', '/fornecedores', company.admin, {
-      cnpj: '99888777000161',
+      cnpj: '99888777000100',
       razao_social: 'Outro Fictício Ltda',
       regime_tributario: 'SIMPLES_NACIONAL',
       papel,

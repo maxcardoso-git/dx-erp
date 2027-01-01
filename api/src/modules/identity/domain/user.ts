@@ -56,7 +56,12 @@ export function profilePermissions(chave: SystemProfile | null, saved: string[])
 
 export function grantsOf(user: User): Grant[] {
   return user.perfis.flatMap(({ perfil, escopoTipo, escopoIds }) =>
-    perfil.permissoes.map((permissao) => ({ permissao, escopoTipo, escopoIds })),
+    perfil.permissoes.map((permissao) => {
+      // O gestor só alcança os próprios contratos, mesmo convidado para a empresa toda.
+      const own =
+        perfil.chave === 'GESTOR_CONTRATO' && escopoTipo === 'EMPRESA' && permissao.startsWith('contracts:');
+      return { permissao, escopoTipo: own ? 'PROPRIO' : escopoTipo, escopoIds };
+    }),
   );
 }
 

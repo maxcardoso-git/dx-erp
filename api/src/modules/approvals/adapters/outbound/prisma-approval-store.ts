@@ -47,6 +47,7 @@ const toRequest = (row: Prisma.SolicitacaoAprovacaoGetPayload<object>): Approval
   valor: row.valor.toFixed(2),
   conteudoHash: row.conteudoHash,
   autorId: row.autorId,
+  coautorIds: row.coautorIds,
   solicitanteId: row.solicitanteId,
   niveis: row.niveis as unknown as Level[],
   prazoHoras: row.prazoHoras,

@@ -9,6 +9,8 @@ import type { ApprovalRequests } from '../modules/approvals/application/approval
 import type { ApprovalRules } from '../modules/approvals/application/approval-rules.js';
 import { registerCatalogRoutes } from '../modules/catalog/adapters/inbound/catalog-routes.js';
 import type { FinancialCatalog } from '../modules/catalog/application/financial-catalog.js';
+import { registerContractRoutes } from '../modules/contracts/adapters/inbound/contract-routes.js';
+import type { ContractRegistry } from '../modules/contracts/application/contract-registry.js';
 import { registerIdentityAdminRoutes } from '../modules/identity/adapters/inbound/admin-routes.js';
 import { registerAuditRoutes } from '../modules/identity/adapters/inbound/audit-routes.js';
 import { registerAuthRoutes } from '../modules/identity/adapters/inbound/auth-routes.js';
@@ -42,7 +44,11 @@ export interface ApprovalServices {
   approvalRequests: ApprovalRequests;
 }
 
-export type ApiServices = IdentityServices & RegistryServices & ApprovalServices;
+export interface ContractServices {
+  contracts: ContractRegistry;
+}
+
+export type ApiServices = IdentityServices & RegistryServices & ApprovalServices & ContractServices;
 
 export interface AppDependencies {
   isReady: () => Promise<boolean>;
@@ -88,9 +94,13 @@ function registerApi(
         },
         { prefix: '/admin/v1' },
       );
-      await api.register(async (scope) => registerApprovalRequestRoutes(scope, approvalRequests), {
-        prefix: '/app/v1',
-      });
+      await api.register(
+        async (scope) => {
+          registerApprovalRequestRoutes(scope, approvalRequests);
+          registerContractRoutes(scope, services.contracts);
+        },
+        { prefix: '/app/v1' },
+      );
     },
     { prefix: '/api' },
   );

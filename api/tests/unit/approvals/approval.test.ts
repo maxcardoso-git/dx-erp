@@ -31,6 +31,7 @@ const pending = (changes: Partial<ApprovalRequest> = {}): ApprovalRequest => ({
   valor: '9000.00',
   conteudoHash: 'a'.repeat(64),
   autorId: 'autor',
+  coautorIds: ['quem-alterou'],
   solicitanteId: 'quem-enviou',
   niveis: [{ aprovadores: ['FINANCEIRO'] }, { aprovadores: ['ADMINISTRADOR'] }],
   prazoHoras: 48,
@@ -94,9 +95,9 @@ describe('alçada conforme o valor', () => {
 describe('quem pode decidir (R8.1)', () => {
   const profiles = Object.keys(SYSTEM_PROFILES) as SystemProfile[];
 
-  it.each(profiles)('com o perfil %s, quem criou e quem enviou o documento são impedidos', (perfil) => {
+  it.each(profiles)('com o perfil %s, quem criou, alterou ou enviou o documento é impedido', (perfil) => {
     const request = pending({ niveis: [{ aprovadores: [perfil] }] });
-    for (const usuarioId of ['autor', 'quem-enviou']) {
+    for (const usuarioId of ['autor', 'quem-alterou', 'quem-enviou']) {
       expect(() => vote(request, usuarioId, [role(perfil)])).toThrow(
         expect.objectContaining({ code: 'AUTOR_NAO_APROVA' }),
       );
