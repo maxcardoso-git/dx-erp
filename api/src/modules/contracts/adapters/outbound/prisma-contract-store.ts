@@ -9,9 +9,11 @@ import type {
   ContractReferences,
   ContractRepository,
   ContractStore,
+  CostPlan,
   Reach,
   Schedule,
 } from '../../application/ports/contracts.js';
+import type { CostItem } from '../../domain/cost-plan.js';
 
 export interface ContractStoreOptions {
   references: ContractReferences<Transaction>;
@@ -24,6 +26,9 @@ const WITH_PARTS = {
   condicoes: { orderBy: { ordem: 'asc' } },
   linhas: { orderBy: [{ competencia: 'asc' }, { condicao: 'asc' }] },
 } as const satisfies Prisma.CronogramaReceitaInclude;
+const WITH_COSTS = {
+  linhas: { orderBy: [{ ordem: 'asc' }, { competencia: 'asc' }], include: { item: true } },
+} as const satisfies Prisma.PlanoCustoInclude;
 
 const dateOf = (day: string): Date => new Date(`${day}T00:00:00Z`);
 const dayOf = (date: Date): string => date.toISOString().slice(0, 10);
@@ -39,6 +44,7 @@ function toContract(row: ContractRow): Contract {
     inicioFaturamento: dayOf(row.inicioFaturamento),
     fimVigencia: dayOf(row.fimVigencia),
     valorTotal: row.valorTotal.toFixed(2),
+    margemMinima: row.margemMinima?.toString() ?? null,
   };
 }
 
@@ -69,6 +75,21 @@ function toSchedule({ empresaId: _empresaId, condicoes, linhas, ...row }: Schedu
       condicao,
     })),
   };
+}
+
+function toCostPlan({
+  empresaId: _empresaId,
+  linhas,
+  ...row
+}: Prisma.PlanoCustoGetPayload<{ include: typeof WITH_COSTS }>): CostPlan {
+  const itens = new Map<string, CostItem>();
+  for (const { item, competencia, valor } of linhas) {
+    const { id, tipo, descricao } = item;
+    const cost = itens.get(id) ?? { id, tipo, descricao, meses: [] };
+    cost.meses.push({ competencia, valor: valor.toFixed(2) });
+    itens.set(id, cost);
+  }
+  return { ...row, itens: [...itens.values()] };
 }
 
 function toAmendment(row: Prisma.AditivoGetPayload<object>): Amendment {
@@ -164,6 +185,59 @@ export function createContractRepository(
     },
     async decideSchedule(id, status, aprovadoEm) {
       await tx.cronogramaReceita.update({ where: { id }, data: { status, aprovadoEm } });
+    },
+
+    async listCostPlans(contratoId) {
+      const rows = await tx.planoCusto.findMany({
+        where: { contratoId },
+        include: WITH_COSTS,
+        orderBy: { versao: 'asc' },
+      });
+      return rows.map(toCostPlan);
+    },
+    async createCostPlan({ itens, ...plan }) {
+      const { id: planoId, contratoId } = plan;
+      await tx.planoCusto.create({ data: { ...plan, empresaId } });
+      await tx.itemCusto.createMany({
+        data: itens.map(({ id, tipo, descricao }) => ({ id, empresaId, contratoId, tipo, descricao })),
+        skipDuplicates: true,
+      });
+      await tx.linhaCusto.createMany({
+        data: itens.flatMap(({ id: itemId, meses }, ordem) =>
+          meses.map((month) => ({ ...month, empresaId, contratoId, planoId, itemId, ordem })),
+        ),
+      });
+    },
+    async deleteCostPlan({ id, itens }) {
+      await tx.linhaCusto.deleteMany({ where: { planoId: id } });
+      await tx.planoCusto.delete({ where: { id } });
+      await tx.itemCusto.deleteMany({ where: { id: { in: itens.map((item) => item.id) } } });
+    },
+    async decideCostPlan(id, status, aprovadoEm) {
+      await tx.planoCusto.update({ where: { id }, data: { status, aprovadoEm } });
+    },
+
+    async listIds() {
+      const rows = await tx.contrato.findMany({ select: { id: true }, orderBy: { id: 'asc' } });
+      return rows.map(({ id }) => id);
+    },
+    listRevenueTaxes: () => references.listRevenueTaxes(tx),
+    async listMargin(contratoId) {
+      const rows = await tx.margemContrato.findMany({
+        where: { contratoId },
+        omit: { empresaId: true, contratoId: true },
+        orderBy: [{ cenario: 'asc' }, { competencia: 'asc' }],
+      });
+      return rows.map((row) => ({
+        ...row,
+        receitaBruta: row.receitaBruta.toFixed(2),
+        impostos: row.impostos.toFixed(2),
+        custos: row.custos.toFixed(2),
+      }));
+    },
+    async replaceMargin(contratoId, rows) {
+      await tx.margemContrato.deleteMany({ where: { contratoId } });
+      await tx.margemContrato.createMany({ data: rows.map((row) => ({ ...row, empresaId, contratoId })) });
     },
 
     async listAmendments(contratoId) {

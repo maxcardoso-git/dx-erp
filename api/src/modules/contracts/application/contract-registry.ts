@@ -1,13 +1,9 @@
 import type { RequestOrigin } from '../../../shared/application/request-context.js';
-import {
-  authorize,
-  authorizeCompanyWide,
-  type Permission,
-  type Principal,
-} from '../../../shared/domain/access.js';
+import { authorizeCompanyWide, type Principal } from '../../../shared/domain/access.js';
 import { AppError, notFound } from '../../../shared/domain/errors.js';
 import { newId } from '../../../shared/domain/ids.js';
 import { assertCanAmend, assertDates, assertDraft, nextStatus, type Transition } from '../domain/contract.js';
+import { assertCosts, assertKeepsPastCosts, assertSameItems } from '../domain/cost-plan.js';
 import {
   assertAddsUp,
   assertKeepsPast,
@@ -15,7 +11,18 @@ import {
   generateSchedule,
   type Condition,
 } from '../domain/revenue-schedule.js';
-import { contentHash } from './approval-outcome.js';
+import { contentHash, decideAmendment } from './approval-outcome.js';
+import {
+  changeContract,
+  currentPlan,
+  currentSchedule,
+  originalPlan,
+  reachOf,
+  readContract,
+  type ChangeTarget,
+} from './contract-access.js';
+import { toCostItems, type NewCostItem } from './cost-registry.js';
+import { refreshMargin } from './margin-projection.js';
 import type {
   Amendment,
   Contract,
@@ -23,7 +30,7 @@ import type {
   ContractQuery,
   ContractRepository,
   ContractStore,
-  Reach,
+  CostPlan,
   Schedule,
 } from './ports/contracts.js';
 
@@ -45,6 +52,8 @@ export interface NewAmendment {
   valorTotal: string;
   fimVigencia: string;
   condicoes: Condition[];
+  /** Todos os custos do contrato com o aditivo. Sem eles, os custos seguem como estão. */
+  custos?: NewCostItem[] | undefined;
   version: number;
 }
 
@@ -59,28 +68,6 @@ export interface ContractDetail {
   condicoes: Condition[];
 }
 
-/** Quem faz a mudança, em que contrato e sobre qual versão. */
-interface ChangeTarget {
-  principal: Principal;
-  permission: Permission;
-  id: string;
-  version: number;
-  origin: RequestOrigin;
-}
-
-/** O gestor sempre alcança os próprios contratos, além do que o perfil dele der. */
-function reachOf(principal: Principal, permission: Permission): Reach {
-  const grants = authorize(principal, permission);
-  if (grants.some(({ escopoTipo }) => escopoTipo === 'EMPRESA')) return null;
-  const idsOf = (type: string): string[] =>
-    grants.filter(({ escopoTipo }) => escopoTipo === type).flatMap(({ escopoIds }) => escopoIds);
-  return {
-    gestorId: principal.usuarioId,
-    contratoIds: idsOf('CONTRATO'),
-    centroCustoIds: idsOf('CENTRO_CUSTO'),
-  };
-}
-
 async function assertReferences(repo: ContractRepository, data: Partial<ContractData>): Promise<void> {
   if (data.clienteId && !(await repo.isActiveCustomer(data.clienteId))) {
     throw new AppError('invalid', 'CLIENTE_INVALIDO', 'Escolha um cliente ativo');
@@ -91,13 +78,6 @@ async function assertReferences(repo: ContractRepository, data: Partial<Contract
   if (data.gestorId && !(await repo.isActivePerson(data.gestorId))) {
     throw new AppError('invalid', 'GESTOR_INVALIDO', 'Escolha um gestor com acesso ativo');
   }
-}
-
-/** A versão que vale: a última aprovada ou, no contrato novo, o rascunho. */
-function currentSchedule(schedules: Schedule[]): Schedule {
-  const current = schedules.findLast(({ status }) => status === 'APROVADO') ?? schedules[0];
-  if (!current) throw notFound();
-  return current;
 }
 
 function draftOf(contract: Contract, condicoes: Condition[], id: string): Schedule {
@@ -121,9 +101,39 @@ async function refusePendingAmendment(repo: ContractRepository, contratoId: stri
   const pending = (await repo.listAmendments(contratoId)).find(({ status }) => status === 'EM_APROVACAO');
   if (!pending) return;
   await repo.annulApproval({ tipoDocumento: 'ADITIVO', documentoId: pending.id });
-  await repo.updateAmendmentStatus(pending.id, 'RECUSADO');
-  const schedule = (await repo.listSchedules(contratoId)).find(({ aditivoId }) => aditivoId === pending.id);
-  if (schedule) await repo.decideSchedule(schedule.id, 'RECUSADO', null);
+  await decideAmendment(repo, pending, null);
+}
+
+/** Os custos que passam a valer com o aditivo, já conferidos. `null` quando ele não os muda. */
+async function amendedPlan(
+  repo: ContractRepository,
+  contract: Contract,
+  amendment: Amendment,
+  { custos, fimVigencia }: NewAmendment,
+): Promise<CostPlan | null> {
+  const plans = await repo.listCostPlans(contract.id);
+  const current = currentPlan(plans);
+  const dates = { inicioVigencia: contract.inicioVigencia, fimVigencia };
+  if (!custos) {
+    assertCosts(current?.itens ?? [], dates);
+    return null;
+  }
+  const own = plans.flatMap(({ itens }) => itens);
+  const itens = toCostItems(custos, own);
+  assertCosts(itens, dates);
+  assertSameItems(own, itens);
+  if (current) assertKeepsPastCosts(current.itens, itens, amendment.vigenteDesde);
+  return {
+    id: newId(),
+    contratoId: contract.id,
+    aditivoId: amendment.id,
+    versao: Math.max(0, ...plans.map(({ versao }) => versao)) + 1,
+    tipo: 'BASELINE',
+    competenciaReferencia: competenceOf(amendment.vigenteDesde),
+    status: 'EM_APROVACAO',
+    aprovadoEm: null,
+    itens,
+  };
 }
 
 async function moveTo(
@@ -195,6 +205,7 @@ export class ContractRegistry {
       };
       await repo.create(contract);
       await repo.createSchedule(draftOf(contract, condicoes, newId()));
+      await refreshMargin(repo, contract);
       await repo.audit({
         action: 'CONTRATO_CRIADO',
         entity: 'contrato',
@@ -222,6 +233,7 @@ export class ContractRegistry {
       const terms = condicoes ?? draft.condicoes;
       await repo.update(contract);
       await repo.replaceSchedule(draftOf(contract, terms, draft.id));
+      await refreshMargin(repo, contract);
       await repo.audit({
         action: 'CONTRATO_ALTERADO',
         entity: 'contrato',
@@ -233,7 +245,7 @@ export class ContractRegistry {
     });
   }
 
-  /** O plano de custos ainda não é exigido: passa a ser quando existir. */
+  /** Exige o plano de custos: o aprovador decide vendo a margem. */
   async submit(
     principal: Principal,
     id: string,
@@ -246,12 +258,21 @@ export class ContractRegistry {
       await assertReferences(repo, before);
       const draft = currentSchedule(await repo.listSchedules(id));
       assertAddsUp(draft.linhas, before.valorTotal);
+      const plan = originalPlan(await repo.listCostPlans(id));
+      if (!plan) {
+        throw new AppError(
+          'invalid',
+          'PLANO_CUSTO_AUSENTE',
+          'Monte o plano de custos antes de enviar o contrato para aprovação',
+        );
+      }
+      assertCosts(plan.itens, before);
       await repo.submitApproval({
         tipoDocumento: 'CONTRATO',
         documentoId: id,
         contratoId: id,
         valor: before.valorTotal,
-        conteudoHash: contentHash(before, draft, null),
+        conteudoHash: contentHash({ contract: before, schedule: draft, plan }),
         autorId: before.criadoPor,
         coautorIds: before.alteradoPor,
       });
@@ -278,9 +299,10 @@ export class ContractRegistry {
   async amend(
     principal: Principal,
     id: string,
-    { version, descricao, vigenteDesde, valorTotal, fimVigencia, condicoes }: NewAmendment,
+    change: NewAmendment,
     origin: RequestOrigin,
   ): Promise<Amendment> {
+    const { version, descricao, vigenteDesde, valorTotal, fimVigencia, condicoes } = change;
     const target = { principal, permission: 'contracts:aditivo:create', id, version, origin } as const;
     return this.#change(target, async (repo, contract) => {
       assertCanAmend(contract.status);
@@ -306,7 +328,9 @@ export class ContractRegistry {
         status: 'EM_APROVACAO',
         criadoPor: principal.usuarioId,
       };
+      const plan = await amendedPlan(repo, contract, amendment, change);
       await repo.createAmendment(amendment);
+      if (plan) await repo.createCostPlan(plan);
       await repo.createSchedule({
         id: newId(),
         contratoId: id,
@@ -330,13 +354,14 @@ export class ContractRegistry {
     // Relido do banco, como quem trata a aprovação vai ler: o resumo precisa ser o mesmo.
     const saved = (await repo.listSchedules(contract.id)).find(({ aditivoId }) => aditivoId === amendment.id);
     if (!saved) throw notFound();
+    const plan = (await repo.listCostPlans(contract.id)).find(({ aditivoId }) => aditivoId === amendment.id);
     await repo.submitApproval({
       tipoDocumento: 'ADITIVO',
       documentoId: amendment.id,
       contratoId: contract.id,
       // O novo total, e não a diferença: vários aditivos pequenos não fogem da alçada.
       valor: saved.valorTotal,
-      conteudoHash: contentHash(contract, saved, amendment),
+      conteudoHash: contentHash({ contract, schedule: saved, plan, amendment }),
       autorId: amendment.criadoPor,
     });
     await repo.audit({
@@ -348,6 +373,7 @@ export class ContractRegistry {
         valorTotal: saved.valorTotal,
         fimVigencia: saved.fimVigencia,
         condicoes: saved.condicoes,
+        ...(plan && { custos: plan.itens }),
       },
     });
   }
@@ -357,31 +383,13 @@ export class ContractRegistry {
     id: string,
     work: (repo: ContractRepository, contract: Contract) => Promise<T>,
   ): Promise<T> {
-    const reach = reachOf(principal, 'contracts:contrato:read');
-    return this.#store.run({ empresaId: principal.empresaId }, async (repo) => {
-      const contract = await repo.find(id, reach);
-      if (!contract) throw notFound();
-      return work(repo, contract);
-    });
+    return readContract(this.#store, { principal, permission: 'contracts:contrato:read', id }, work);
   }
 
   async #change<T>(
-    { principal, permission, id, version, origin }: ChangeTarget,
+    target: ChangeTarget,
     work: (repo: ContractRepository, before: Contract) => Promise<T>,
   ): Promise<T> {
-    const reach = reachOf(principal, permission);
-    const { empresaId, usuarioId } = principal;
-    return this.#store.run({ ...origin, empresaId, userId: usuarioId }, async (repo) => {
-      const before = await repo.find(id, reach, { lock: true });
-      if (!before) throw notFound();
-      if (before.version !== version) {
-        throw new AppError(
-          'conflict',
-          'CONFLITO_VERSAO',
-          'Outra pessoa mudou este contrato. Abra de novo e refaça a mudança',
-        );
-      }
-      return work(repo, before);
-    });
+    return changeContract(this.#store, target, work);
   }
 }

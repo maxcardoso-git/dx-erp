@@ -5,6 +5,8 @@ import type {
   ContractDates,
   ContractStatus,
 } from '../../domain/contract.js';
+import type { CostItem } from '../../domain/cost-plan.js';
+import type { MarginMonth, MarginScenario, RevenueTax } from '../../domain/margin.js';
 import type { Condition, RevenueLine } from '../../domain/revenue-schedule.js';
 
 export interface ContractData extends ContractDates {
@@ -16,6 +18,8 @@ export interface ContractData extends ContractDates {
   valorTotal: string;
   condicaoPgtoDias: number;
   formaPagamento: 'BOLETO' | 'PIX' | 'TRANSFERENCIA' | 'CARTAO';
+  /** Fração da receita líquida. Sem ela, o alerta é só da margem negativa. */
+  margemMinima: string | null;
 }
 
 export interface Contract extends ContractData {
@@ -42,6 +46,24 @@ export interface Schedule {
   aprovadoEm: Date | null;
   condicoes: Condition[];
   linhas: RevenueLine[];
+}
+
+/** Uma versão dos custos previstos. Segue as mesmas regras da receita. */
+export interface CostPlan {
+  id: string;
+  contratoId: string;
+  aditivoId: string | null;
+  versao: number;
+  tipo: 'BASELINE' | 'FORECAST';
+  competenciaReferencia: string;
+  status: ApprovableStatus;
+  aprovadoEm: Date | null;
+  itens: CostItem[];
+}
+
+/** Uma linha da margem guardada. */
+export interface MarginRow extends MarginMonth {
+  cenario: MarginScenario;
 }
 
 export interface Amendment {
@@ -94,6 +116,20 @@ export interface ContractRepository {
   replaceSchedule(schedule: Schedule): Promise<void>;
   decideSchedule(id: string, status: ApprovableStatus, aprovadoEm: Date | null): Promise<void>;
 
+  /** Da versão mais antiga à mais nova. */
+  listCostPlans(contratoId: string): Promise<CostPlan[]>;
+  /** Grava o plano e os itens que ainda não existem no contrato. */
+  createCostPlan(plan: CostPlan): Promise<void>;
+  /** Apaga o plano ainda não aprovado, com os itens dele. */
+  deleteCostPlan(plan: CostPlan): Promise<void>;
+  decideCostPlan(id: string, status: ApprovableStatus, aprovadoEm: Date | null): Promise<void>;
+
+  listIds(): Promise<string[]>;
+  /** As alíquotas que incidem sobre a nota, de todas as vigências. */
+  listRevenueTaxes(): Promise<RevenueTax[]>;
+  listMargin(contratoId: string): Promise<MarginRow[]>;
+  replaceMargin(contratoId: string, rows: MarginRow[]): Promise<void>;
+
   listAmendments(contratoId: string): Promise<Amendment[]>;
   findAmendment(id: string): Promise<Amendment | null>;
   createAmendment(amendment: Amendment): Promise<void>;
@@ -118,4 +154,5 @@ export interface ContractReferences<Tx> {
   isActiveCustomer(tx: Tx, id: string): Promise<boolean>;
   isActiveCostCenter(tx: Tx, id: string): Promise<boolean>;
   isActivePerson(tx: Tx, id: string): Promise<boolean>;
+  listRevenueTaxes(tx: Tx): Promise<RevenueTax[]>;
 }
