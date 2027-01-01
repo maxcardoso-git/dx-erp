@@ -49,6 +49,9 @@ const CATALOG = {
   'contracts:contrato:update': ['ADMINISTRADOR', 'COMERCIAL'],
   'contracts:contrato:admin': ['ADMINISTRADOR'],
   'contracts:aditivo:create': ['ADMINISTRADOR', 'COMERCIAL'],
+  'contracts:custo:update': ['ADMINISTRADOR', 'COMERCIAL', 'GESTOR_CONTRATO'],
+  'contracts:margem:read': ['ADMINISTRADOR', 'FINANCEIRO', 'GESTOR_CONTRATO', 'COMERCIAL'],
+  'contracts:margem:recalcular': ['ADMINISTRADOR', 'FINANCEIRO'],
   'documents:arquivo:read': ['ADMINISTRADOR', 'FINANCEIRO'],
   'documents:arquivo:create': ['ADMINISTRADOR', 'FINANCEIRO'],
 } as const satisfies Record<string, readonly SystemProfile[]>;

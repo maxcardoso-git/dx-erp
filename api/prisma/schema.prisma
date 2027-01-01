@@ -362,8 +362,14 @@ model Contrato {
   updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz
   version           Int            @default(1)
 
+  /// Fração da receita líquida. Sem valor, o alerta é só da margem negativa.
+  margemMinima      Decimal?       @map("margem_minima") @db.Decimal(9, 6)
+
   aditivos    Aditivo[]
   cronogramas CronogramaReceita[]
+  itensCusto  ItemCusto[]
+  planosCusto PlanoCusto[]
+  margens     MargemContrato[]
 
   @@unique([empresaId, id])
   @@unique([empresaId, numero])
@@ -439,6 +445,86 @@ model LinhaReceita {
 
   @@index([empresaId, cronogramaId, competencia])
   @@map("linha_receita")
+}
+
+enum TipoItemCusto {
+  MAO_DE_OBRA
+  LICENCA_SW
+  EQUIPAMENTO
+  OUTRO
+}
+
+enum CenarioMargem {
+  ORIGINAL
+  ATUAL
+  REALIZADO
+}
+
+model ItemCusto {
+  id         String        @id @db.Uuid
+  empresaId  String        @map("empresa_id") @db.Uuid
+  contratoId String        @map("contrato_id") @db.Uuid
+  tipo       TipoItemCusto
+  descricao  String
+  contrato   Contrato      @relation(fields: [empresaId, contratoId], references: [empresaId, id])
+
+  linhas LinhaCusto[]
+
+  @@unique([empresaId, contratoId, id])
+  @@map("item_custo")
+}
+
+/// Versão aprovada não muda: a trava está na migração.
+model PlanoCusto {
+  id                    String          @id @db.Uuid
+  empresaId             String          @map("empresa_id") @db.Uuid
+  contratoId            String          @map("contrato_id") @db.Uuid
+  aditivoId             String?         @map("aditivo_id") @db.Uuid
+  versao                Int
+  tipo                  TipoVersaoPlano
+  competenciaReferencia String          @map("competencia_referencia") @db.Char(7)
+  status                StatusAprovavel @default(RASCUNHO)
+  aprovadoEm            DateTime?       @map("aprovado_em") @db.Timestamptz
+  contrato              Contrato        @relation(fields: [empresaId, contratoId], references: [empresaId, id])
+
+  linhas LinhaCusto[]
+
+  @@unique([empresaId, contratoId, id])
+  @@unique([empresaId, contratoId, versao])
+  @@map("plano_custo")
+}
+
+/// O contrato está nas duas chaves: o banco recusa item de um contrato em plano de outro.
+model LinhaCusto {
+  empresaId   String     @map("empresa_id") @db.Uuid
+  contratoId  String     @map("contrato_id") @db.Uuid
+  planoId     String     @map("plano_id") @db.Uuid
+  itemId      String     @map("item_id") @db.Uuid
+  competencia String     @db.Char(7)
+  ordem       Int
+  valor       Decimal    @db.Decimal(15, 2)
+  plano       PlanoCusto @relation(fields: [empresaId, contratoId, planoId], references: [empresaId, contratoId, id])
+  item        ItemCusto  @relation(fields: [empresaId, contratoId, itemId], references: [empresaId, contratoId, id])
+
+  @@id([planoId, itemId, competencia])
+  @@index([empresaId, contratoId, itemId])
+  @@map("linha_custo")
+}
+
+/// Projeção da margem. Pode ser refeita a qualquer momento a partir dos planos e das alíquotas.
+model MargemContrato {
+  empresaId    String        @map("empresa_id") @db.Uuid
+  contratoId   String        @map("contrato_id") @db.Uuid
+  cenario      CenarioMargem
+  competencia  String        @db.Char(7)
+  receitaBruta Decimal       @map("receita_bruta") @db.Decimal(15, 2)
+  impostos     Decimal       @db.Decimal(15, 2)
+  custos       Decimal       @db.Decimal(15, 2)
+  contrato     Contrato      @relation(fields: [empresaId, contratoId], references: [empresaId, id])
+
+  @@id([contratoId, cenario, competencia])
+  @@index([empresaId, competencia])
+  @@map("margem_contrato")
 }
 
 enum TipoDocumento {
