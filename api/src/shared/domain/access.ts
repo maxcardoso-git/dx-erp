@@ -49,6 +49,8 @@ const CATALOG = {
   'contracts:contrato:update': ['ADMINISTRADOR', 'COMERCIAL'],
   'contracts:contrato:admin': ['ADMINISTRADOR'],
   'contracts:aditivo:create': ['ADMINISTRADOR', 'COMERCIAL'],
+  'documents:arquivo:read': ['ADMINISTRADOR', 'FINANCEIRO'],
+  'documents:arquivo:create': ['ADMINISTRADOR', 'FINANCEIRO'],
 } as const satisfies Record<string, readonly SystemProfile[]>;
 
 export type Permission = keyof typeof CATALOG;

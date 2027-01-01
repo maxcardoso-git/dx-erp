@@ -1,3 +1,4 @@
+import { createClamAvScanner } from '../modules/documents/adapters/outbound/clamav.js';
 import {
   simulatedCnpjLookup,
   unavailableCnpjLookup,
@@ -11,6 +12,7 @@ import { createApp } from './app.js';
 import { composeApprovals } from './approvals.js';
 import { loadConfig } from './config.js';
 import { composeContracts } from './contracts.js';
+import { composeDocuments } from './documents.js';
 import { composeIdentity } from './identity.js';
 import { composeRegistries } from './registries.js';
 
@@ -35,16 +37,27 @@ const registries = composeRegistries({
   appUrl: config.APP_URL,
   authentication: identity.authentication,
 });
+const documents = composeDocuments({
+  prisma,
+  masterKey: config.MASTER_KEY,
+  scan: createClamAvScanner(config.CLAMAV_URL),
+});
 const app = createApp({
   isReady: createReadinessCheck(async () => prisma.$queryRaw`SELECT 1`),
   logger: { level: config.LOG_LEVEL },
-  services: { ...identity, ...registries.services, ...approvals.services, ...contracts.services },
+  services: {
+    ...identity,
+    ...registries.services,
+    ...approvals.services,
+    ...contracts.services,
+    ...documents.services,
+  },
   metrics,
   trustedProxies: config.TRUSTED_PROXIES,
 });
 const worker = new Worker({
   prisma,
-  jobs: { ...jobs, ...registries.jobs, ...approvals.jobs },
+  jobs: { ...jobs, ...registries.jobs, ...approvals.jobs, ...documents.jobs },
   consumers: contracts.consumers,
   daily: { 'identity.verificar_auditoria': (empresaId) => identity.audit.assertIntact(empresaId) },
   onError: (info) => {

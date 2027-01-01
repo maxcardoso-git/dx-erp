@@ -26,6 +26,8 @@ export interface RouteSchema {
   summary: string;
   tags: string[];
   body?: z.ZodType;
+  /** O nome do campo com o arquivo, em rota que recebe multipart no lugar de JSON. */
+  upload?: string;
   params?: z.ZodType;
   querystring?: z.ZodType;
   response: Record<number, z.ZodType>;

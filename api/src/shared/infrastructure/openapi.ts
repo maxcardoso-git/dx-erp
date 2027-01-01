@@ -14,10 +14,23 @@ function toJson(schema: z.ZodType, io: 'input' | 'output'): Record<string, unkno
   return json;
 }
 
-function describeRoute({ summary, tags, body, params, querystring, response }: RouteSchema): FastifySchema {
+function describeUpload(field: string): FastifySchema {
+  return {
+    consumes: ['multipart/form-data'],
+    body: {
+      type: 'object',
+      required: [field],
+      properties: { [field]: { type: 'string', format: 'binary' } },
+    },
+  };
+}
+
+function describeRoute(schema: RouteSchema): FastifySchema {
+  const { summary, tags, body, upload, params, querystring, response } = schema;
   return {
     summary,
     tags,
+    ...(upload && describeUpload(upload)),
     ...(body && { body: toJson(body, 'input') }),
     ...(params && { params: toJson(params, 'input') }),
     ...(querystring && { querystring: toJson(querystring, 'input') }),

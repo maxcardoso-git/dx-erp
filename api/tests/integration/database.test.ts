@@ -65,6 +65,10 @@ const SEED: Record<string, string> = {
     VALUES ($1::uuid, $1::uuid, $1::uuid, 0, 'ENTRADA', 1, '2026-01', '2026-01')`,
   linha_receita: `INSERT INTO linha_receita (id, empresa_id, cronograma_id, competencia, valor, condicao)
     VALUES ($1::uuid, $1::uuid, $1::uuid, '2026-01', 1, 0)`,
+  arquivo: `INSERT INTO arquivo (id, empresa_id, nome, tipo, tamanho, sha256, enviado_por, enviado_em)
+    VALUES ($1::uuid, $1::uuid, 'nota.xml', 'XML', 1, repeat('0', 64), gen_random_uuid(), now())`,
+  arquivo_conteudo: `INSERT INTO arquivo_conteudo (arquivo_id, empresa_id, conteudo)
+    VALUES ($1::uuid, $1::uuid, 'x')`,
   lancamento_teste: `INSERT INTO lancamento_teste (id, empresa_id, competencia)
     VALUES (gen_random_uuid(), $1, '2026-01')`,
 };
@@ -191,6 +195,15 @@ describe('isolamento por empresa', () => {
       [id],
     );
     expect(rows).toEqual([]);
+  });
+});
+
+describe('arquivos', () => {
+  it('o acesso da aplicação não troca o conteúdo nem o registro do que foi enviado', async () => {
+    await withApp(A, async (client) => {
+      await expect(client.query(`UPDATE arquivo_conteudo SET conteudo = 'y'`)).rejects.toThrow('permission denied');
+      await expect(client.query(`UPDATE arquivo SET nome = 'outra.xml'`)).rejects.toThrow('permission denied');
+    });
   });
 });
 

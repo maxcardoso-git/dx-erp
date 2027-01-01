@@ -9,6 +9,7 @@ const required = {
   APP_URL: 'https://supply.exemplo.test/',
   SMTP_URL: 'smtp://mailpit:1025',
   MAIL_FROM: 'supply@exemplo.test',
+  CLAMAV_URL: 'tcp://clamav:3310',
 };
 
 describe('configuração', () => {

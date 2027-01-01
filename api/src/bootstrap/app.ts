@@ -11,6 +11,8 @@ import { registerCatalogRoutes } from '../modules/catalog/adapters/inbound/catal
 import type { FinancialCatalog } from '../modules/catalog/application/financial-catalog.js';
 import { registerContractRoutes } from '../modules/contracts/adapters/inbound/contract-routes.js';
 import type { ContractRegistry } from '../modules/contracts/application/contract-registry.js';
+import { registerFileRoutes } from '../modules/documents/adapters/inbound/file-routes.js';
+import type { FileStorage } from '../modules/documents/application/file-storage.js';
 import { registerIdentityAdminRoutes } from '../modules/identity/adapters/inbound/admin-routes.js';
 import { registerAuditRoutes } from '../modules/identity/adapters/inbound/audit-routes.js';
 import { registerAuthRoutes } from '../modules/identity/adapters/inbound/auth-routes.js';
@@ -48,7 +50,15 @@ export interface ContractServices {
   contracts: ContractRegistry;
 }
 
-export type ApiServices = IdentityServices & RegistryServices & ApprovalServices & ContractServices;
+export interface DocumentServices {
+  files: FileStorage;
+}
+
+export type ApiServices = IdentityServices &
+  RegistryServices &
+  ApprovalServices &
+  ContractServices &
+  DocumentServices;
 
 export interface AppDependencies {
   isReady: () => Promise<boolean>;
@@ -101,6 +111,7 @@ function registerApi(
         },
         { prefix: '/app/v1' },
       );
+      await api.register(async (scope) => registerFileRoutes(scope, services.files), { prefix: '/app/v1' });
     },
     { prefix: '/api' },
   );

@@ -20,6 +20,12 @@ server {
         proxy_pass $backend;
     }
 
+    # Só o envio de arquivo passa de 1 MB. Com folga sobre os 20 MB, quem recusa e explica é o Backend.
+    location = /api/app/v1/arquivos {
+        client_max_body_size 21m;
+        proxy_pass $backend;
+    }
+
     location = /readyz {
         proxy_pass $backend;
     }

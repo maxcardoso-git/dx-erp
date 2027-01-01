@@ -5,6 +5,7 @@ import { createApp } from '../../src/bootstrap/app.js';
 import { composeIdentity } from '../../src/bootstrap/identity.js';
 import { composeApprovals } from '../../src/bootstrap/approvals.js';
 import { composeContracts } from '../../src/bootstrap/contracts.js';
+import { composeDocuments } from '../../src/bootstrap/documents.js';
 import { composeRegistries } from '../../src/bootstrap/registries.js';
 import { simulatedCnpjLookup } from '../../src/modules/parties/adapters/outbound/cnpj-lookup.js';
 import { createPrismaClient } from '../../src/shared/infrastructure/database.js';
@@ -251,9 +252,16 @@ describe('banco parado (R1.4)', () => {
     const registries = composeRegistries({ ...common, ...identity, cnpjLookup: simulatedCnpjLookup });
     const approvals = composeApprovals(common);
     const contracts = composeContracts({ ...common, approvals: approvals.gate });
+    const documents = composeDocuments({ ...common, scan: async () => 'LIMPO' });
     const app = createApp({
       isReady: async () => false,
-      services: { ...identity, ...registries.services, ...approvals.services, ...contracts.services },
+      services: {
+        ...identity,
+        ...registries.services,
+        ...approvals.services,
+        ...contracts.services,
+        ...documents.services,
+      },
     });
     const response = await app.inject({
       method: 'POST',

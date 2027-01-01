@@ -569,6 +569,47 @@ model IdempotencyRecord {
   @@map("idempotency_record")
 }
 
+enum TipoArquivo {
+  PDF
+  XML
+  PNG
+  JPEG
+  OFX
+}
+
+enum StatusAntivirus {
+  PENDENTE
+  LIMPO
+  INFECTADO
+}
+
+model Arquivo {
+  id         String           @id @db.Uuid
+  empresaId  String           @map("empresa_id") @db.Uuid
+  nome       String
+  tipo       TipoArquivo
+  tamanho    Int
+  sha256     String           @db.Char(64)
+  antivirus  StatusAntivirus  @default(PENDENTE)
+  enviadoPor String           @map("enviado_por") @db.Uuid
+  enviadoEm  DateTime         @map("enviado_em") @db.Timestamptz
+  conteudo   ArquivoConteudo?
+
+  @@unique([empresaId, id])
+  @@map("arquivo")
+}
+
+/// À parte, para a consulta do registro não carregar até 20 MB. Some quando há vírus.
+model ArquivoConteudo {
+  arquivoId String  @id @map("arquivo_id") @db.Uuid
+  empresaId String  @map("empresa_id") @db.Uuid
+  conteudo  Bytes
+  arquivo   Arquivo @relation(fields: [empresaId, arquivoId], references: [empresaId, id], onDelete: Cascade)
+
+  @@unique([empresaId, arquivoId])
+  @@map("arquivo_conteudo")
+}
+
 model Job {
   id          String    @id @db.Uuid
   empresaId   String    @map("empresa_id") @db.Uuid
