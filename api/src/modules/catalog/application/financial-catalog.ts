@@ -167,6 +167,7 @@ export class FinancialCatalog {
       await repo.lockTaxRates();
       await assertValidPeriod(repo, rate);
       await repo.createTaxRate(rate);
+      await repo.publishTaxRateChange(rate.id);
       await repo.audit({
         action: 'ALIQUOTA_CRIADA',
         entity: 'parametro_fiscal',
@@ -191,6 +192,7 @@ export class FinancialCatalog {
       if (!before) throw notFound();
       await assertValidPeriod(repo, after);
       await repo.updateTaxRate(after);
+      await repo.publishTaxRateChange(id);
       await repo.audit({
         action: 'ALIQUOTA_ALTERADA',
         entity: 'parametro_fiscal',

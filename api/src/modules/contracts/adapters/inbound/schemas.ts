@@ -7,8 +7,10 @@ import type {
   NewAmendment,
   NewContract,
 } from '../../application/contract-registry.js';
+import type { NewCostItem } from '../../application/cost-registry.js';
 import type { Amendment, Contract, ContractData, Schedule } from '../../application/ports/contracts.js';
 import { APPROVABLE_STATUSES, CONTRACT_STATUSES, CONTRACT_TYPES } from '../../domain/contract.js';
+import { COST_TYPES } from '../../domain/cost-plan.js';
 import { CONDITION_TYPES, monthlyTotals, type Condition } from '../../domain/revenue-schedule.js';
 
 const PAYMENT_METHODS = ['BOLETO', 'PIX', 'TRANSFERENCIA', 'CARTAO'] as const;
@@ -24,7 +26,10 @@ const dinheiro = z
 const fracao = z
   .string()
   .regex(/^(?=.*[1-9])(?:0(?:\.\d{1,6})?|1(?:\.0{1,6})?)$/, 'Informe uma fração de 0 a 1, como 0.05 para 5%');
-const version = z.number().int().min(1).describe('A versão que a pessoa estava vendo');
+const custo = z
+  .string()
+  .regex(/^\d{1,13}(?:\.\d{1,2})?$/, 'Informe um valor com até 2 casas, como 12500.00');
+export const version = z.number().int().min(1).describe('A versão que a pessoa estava vendo');
 
 const condicaoBody = z.strictObject({
   tipo: z.enum(CONDITION_TYPES),
@@ -38,6 +43,18 @@ const condicaoBody = z.strictObject({
   observacao: z.string().trim().min(1).max(500).nullable().optional(),
 });
 const condicoes = z.array(condicaoBody).min(1).max(50);
+
+export const custos = z
+  .array(
+    z.strictObject({
+      id: z.uuid().optional().describe('O item que já existe no contrato. Sem ele, o item é novo'),
+      tipo: z.enum(COST_TYPES),
+      descricao: texto,
+      meses: z.array(z.strictObject({ competencia, valor: custo })).min(1).max(600),
+    }),
+  )
+  .min(1)
+  .max(100);
 
 export const contractQuery = z.strictObject({
   ...pageQuery.shape,
@@ -58,6 +75,10 @@ export const contractBody = z.strictObject({
   valor_total: dinheiro,
   condicao_pgto_dias: z.number().int().min(0).max(365),
   forma_pagamento: z.enum(PAYMENT_METHODS),
+  margem_minima: fracao
+    .nullable()
+    .optional()
+    .describe('Parte da receita líquida. Abaixo dela, a margem gera alerta. Sem ela, só a margem negativa'),
   condicoes,
 });
 export const changeBody = z.strictObject({ ...contractBody.partial().shape, version });
@@ -70,9 +91,20 @@ export const amendmentBody = z.strictObject({
   valor_total: dinheiro.describe('O novo valor total do contrato, e não a diferença'),
   fim_vigencia: dia,
   condicoes: condicoes.describe('Todas as condições do contrato com o aditivo, incluindo as que não mudam'),
+  custos: custos
+    .optional()
+    .describe('Todos os custos do contrato com o aditivo. Sem eles, os custos seguem como estão'),
 });
 
 const toCents = (value: string): string => new Decimal(value).toFixed(2);
+
+const toMinimum = (value: string | null): string | null => value && new Decimal(value).toString();
+
+export const toCosts = (items: z.infer<typeof custos>): NewCostItem[] =>
+  items.map((item) => ({
+    ...item,
+    meses: item.meses.map((month) => ({ ...month, valor: toCents(month.valor) })),
+  }));
 
 const toConditions = (items: z.infer<typeof condicoes>): Condition[] =>
   items.map((item) => ({
@@ -99,6 +131,7 @@ export function toNewContract(body: z.infer<typeof contractBody>): NewContract {
       valorTotal: toCents(body.valor_total),
       condicaoPgtoDias: body.condicao_pgto_dias,
       formaPagamento: body.forma_pagamento,
+      margemMinima: toMinimum(body.margem_minima ?? null),
     },
     condicoes: toConditions(body.condicoes),
   };
@@ -121,6 +154,7 @@ export function toContractChange(body: z.infer<typeof changeBody>): ContractChan
       valorTotal: body.valor_total && toCents(body.valor_total),
       condicaoPgtoDias: body.condicao_pgto_dias,
       formaPagamento: body.forma_pagamento,
+      margemMinima: body.margem_minima === undefined ? undefined : toMinimum(body.margem_minima),
     } satisfies { [K in keyof ContractData]: unknown }) as Partial<ContractData>,
   };
 }
@@ -133,6 +167,7 @@ export function toNewAmendment(body: z.infer<typeof amendmentBody>): NewAmendmen
     valorTotal: toCents(body.valor_total),
     fimVigencia: body.fim_vigencia,
     condicoes: toConditions(body.condicoes),
+    custos: body.custos && toCosts(body.custos),
   };
 }
 
@@ -160,6 +195,7 @@ export const contractResponse = z.object({
   valor_total: z.string(),
   condicao_pgto_dias: z.number().int(),
   forma_pagamento: z.enum(PAYMENT_METHODS),
+  margem_minima: z.string().nullable(),
   status: z.enum(CONTRACT_STATUSES),
   version: z.number().int(),
 });
@@ -215,6 +251,7 @@ export function toContractResponse(contract: Contract): z.infer<typeof contractR
     valor_total: contract.valorTotal,
     condicao_pgto_dias: contract.condicaoPgtoDias,
     forma_pagamento: contract.formaPagamento,
+    margem_minima: contract.margemMinima,
     status: contract.status,
     version: contract.version,
   };

@@ -88,6 +88,10 @@ const EXPECTED: Record<string, SystemProfile[] | 'public'> = {
   'GET /api/app/v1/contratos/{id}/aditivos': READ_CONTRACTS,
   'POST /api/app/v1/contratos/{id}/aditivos': WRITE_CONTRACTS,
   'GET /api/app/v1/contratos/{id}/cronogramas': READ_CONTRACTS,
+  'GET /api/app/v1/contratos/{id}/custos': READ_CONTRACTS,
+  'PUT /api/app/v1/contratos/{id}/custos': [...WRITE_CONTRACTS, 'GESTOR_CONTRATO'],
+  'GET /api/app/v1/contratos/{id}/margem': READ_CONTRACTS,
+  'POST /api/app/v1/contratos/{id}/margem/recalcular': ['ADMINISTRADOR', 'FINANCEIRO'],
 };
 
 /** Todo caso de uso responde "não encontrado": aqui só importa quem chega até ele. */
@@ -102,6 +106,7 @@ const services = {
   approvalRules: useCases,
   approvalRequests: useCases,
   contracts: useCases,
+  costs: useCases,
   files: useCases,
   authentication: new Proxy(
     {

@@ -10,6 +10,7 @@ import { composeIdentity } from '../../src/bootstrap/identity.js';
 import { composeRegistries } from '../../src/bootstrap/registries.js';
 import type { ApprovalGate } from '../../src/modules/approvals/application/ports/approvals.js';
 import type { VirusScanner } from '../../src/modules/documents/application/ports/documents.js';
+import type { MarginProjection } from '../../src/modules/contracts/application/margin-projection.js';
 import type { AuditTrail } from '../../src/modules/identity/application/audit-trail.js';
 import {
   simulatedCnpjLookup,
@@ -68,6 +69,7 @@ export class ApiClient {
   readonly #prisma: Database;
   readonly #worker: Worker;
   readonly #audit: AuditTrail;
+  readonly #margins: MarginProjection;
 
   constructor(adminUrl: string, appUrl: string) {
     this.#admin = createPrismaClient(adminUrl, 1);
@@ -112,16 +114,25 @@ export class ApiClient {
     });
     this.#worker = new Worker({
       prisma: this.#prisma,
-      jobs: { ...jobs, ...registries.jobs, ...approvals.jobs, ...documents.jobs },
+      jobs: { ...jobs, ...registries.jobs, ...approvals.jobs, ...contracts.jobs, ...documents.jobs },
       consumers: contracts.consumers,
       onError: ({ type = 'fila', reason }) => this.failures.push({ type, reason }),
     });
     this.#audit = identity.audit;
+    this.#margins = contracts.margins;
   }
 
   /** A verificação diária da auditoria, em uma empresa. Devolve o código do alerta, se houver. */
   async checkAudit(empresaId: string): Promise<string | null> {
     return this.#audit.assertIntact(empresaId).then(
+      () => null,
+      (error: { code: string }) => error.code,
+    );
+  }
+
+  /** A conferência diária da margem, em uma empresa. Devolve o código do alerta, se houver. */
+  async checkMargins(empresaId: string): Promise<string | null> {
+    return this.#margins.assertConsistent(empresaId).then(
       () => null,
       (error: { code: string }) => error.code,
     );

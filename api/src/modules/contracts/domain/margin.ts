@@ -4,6 +4,9 @@ import { competences, monthlyTotals, type RevenueLine } from './revenue-schedule
 
 export type MarginScenario = 'ORIGINAL' | 'ATUAL' | 'REALIZADO';
 
+/** O que sai da nota antes da margem. Não é Simples Nacional: não há guia única. */
+export const REVENUE_TAXES = ['ISS', 'PIS', 'COFINS', 'CBS', 'IBS'] as const;
+
 /** Alíquota sobre a nota. `aliquota` é fração: 5% é 0.05. Datas com os dois dias incluídos. */
 export interface RevenueTax {
   aliquota: string;
