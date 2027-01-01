@@ -10,6 +10,8 @@ const ALL = Object.keys(SYSTEM_PROFILES) as SystemProfile[];
 const READ_ADMIN: SystemProfile[] = ['ADMINISTRADOR', 'AUDITOR'];
 const ADMIN: SystemProfile[] = ['ADMINISTRADOR'];
 const READ_FINANCE: SystemProfile[] = ['ADMINISTRADOR', 'FINANCEIRO', 'AUDITOR'];
+const WRITE_CONTRACTS: SystemProfile[] = ['ADMINISTRADOR', 'COMERCIAL'];
+const READ_CONTRACTS: SystemProfile[] = [...READ_FINANCE, 'COMERCIAL', 'GESTOR_CONTRATO'];
 /** Pergunta a um serviço de fora, para preencher um cadastro: não mostra dado da empresa. */
 const CNPJ_LOOKUP = 'GET /api/admin/v1/cnpj/{cnpj}';
 
@@ -69,6 +71,18 @@ const EXPECTED: Record<string, SystemProfile[] | 'public'> = {
   'PUT /api/admin/v1/alcadas/{id}': ADMIN,
   'GET /api/app/v1/aprovacoes/pendentes': [...READ_FINANCE, 'GESTOR_CONTRATO'],
   'POST /api/app/v1/aprovacoes/{id}/decidir': ['ADMINISTRADOR', 'FINANCEIRO', 'GESTOR_CONTRATO'],
+  'GET /api/app/v1/contratos': READ_CONTRACTS,
+  'POST /api/app/v1/contratos': WRITE_CONTRACTS,
+  'GET /api/app/v1/contratos/{id}': READ_CONTRACTS,
+  'PATCH /api/app/v1/contratos/{id}': WRITE_CONTRACTS,
+  'POST /api/app/v1/contratos/{id}/submeter': WRITE_CONTRACTS,
+  'POST /api/app/v1/contratos/{id}/suspender': ADMIN,
+  'POST /api/app/v1/contratos/{id}/reativar': ADMIN,
+  'POST /api/app/v1/contratos/{id}/encerrar': ADMIN,
+  'POST /api/app/v1/contratos/{id}/cancelar': ADMIN,
+  'GET /api/app/v1/contratos/{id}/aditivos': READ_CONTRACTS,
+  'POST /api/app/v1/contratos/{id}/aditivos': WRITE_CONTRACTS,
+  'GET /api/app/v1/contratos/{id}/cronogramas': READ_CONTRACTS,
 };
 
 /** Todo caso de uso responde "não encontrado": aqui só importa quem chega até ele. */
@@ -82,6 +96,7 @@ const services = {
   catalog: useCases,
   approvalRules: useCases,
   approvalRequests: useCases,
+  contracts: useCases,
   authentication: new Proxy(
     {
       // O token do teste é o nome do perfil.

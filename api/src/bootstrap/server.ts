@@ -10,6 +10,7 @@ import { createReadinessCheck } from '../shared/infrastructure/readiness.js';
 import { createApp } from './app.js';
 import { composeApprovals } from './approvals.js';
 import { loadConfig } from './config.js';
+import { composeContracts } from './contracts.js';
 import { composeIdentity } from './identity.js';
 import { composeRegistries } from './registries.js';
 
@@ -25,6 +26,7 @@ const { jobs, ...identity } = composeIdentity({
   metrics,
 });
 const approvals = composeApprovals({ prisma, mailer, appUrl: config.APP_URL });
+const contracts = composeContracts({ prisma, approvals: approvals.gate });
 const registries = composeRegistries({
   prisma,
   cnpjLookup: config.AMBIENTE === 'producao' ? unavailableCnpjLookup : simulatedCnpjLookup,
@@ -36,13 +38,14 @@ const registries = composeRegistries({
 const app = createApp({
   isReady: createReadinessCheck(async () => prisma.$queryRaw`SELECT 1`),
   logger: { level: config.LOG_LEVEL },
-  services: { ...identity, ...registries.services, ...approvals.services },
+  services: { ...identity, ...registries.services, ...approvals.services, ...contracts.services },
   metrics,
   trustedProxies: config.TRUSTED_PROXIES,
 });
 const worker = new Worker({
   prisma,
   jobs: { ...jobs, ...registries.jobs, ...approvals.jobs },
+  consumers: contracts.consumers,
   daily: { 'identity.verificar_auditoria': (empresaId) => identity.audit.assertIntact(empresaId) },
   onError: (info) => {
     app.log.error(info, 'falha na fila');

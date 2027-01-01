@@ -1,9 +1,7 @@
-import { randomInt } from 'node:crypto';
 import type { LightMyRequestResponse } from 'fastify';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, describe, expect, inject, it } from 'vitest';
-import { isValidCnpj } from '../../src/modules/parties/domain/cnpj.js';
-import { ApiClient, type Company } from './api-client.js';
+import { ApiClient, newCnpj, type Company } from './api-client.js';
 
 type Method = Parameters<ApiClient['call']>[0];
 
@@ -56,16 +54,6 @@ async function created(path: string, body: object, who = company): Promise<Recor
 function expectRefusal(response: LightMyRequestResponse, status: number, code: string): void {
   expect({ status: response.statusCode, code: response.json().code }).toEqual({ status, code });
   expect(response.json().title).toEqual(expect.any(String));
-}
-
-/** Um CNPJ fictício, diferente a cada chamada, com os dígitos verificadores certos. */
-function newCnpj(): string {
-  const base = `99${String(randomInt(1e10)).padStart(10, '0')}`;
-  for (let digits = 0; digits < 100; digits += 1) {
-    const cnpj = `${base}${String(digits).padStart(2, '0')}`;
-    if (isValidCnpj(cnpj)) return cnpj;
-  }
-  throw new Error('Nenhum dígito verificador serve');
 }
 
 const customer = (cnpj = newCnpj()) => ({

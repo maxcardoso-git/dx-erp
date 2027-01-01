@@ -107,7 +107,7 @@ describe('quem criou não aprova (R8.1)', () => {
     const batch = await submit();
     const refused = await decide(batch.id, creator);
     expectRefusal(refused, 403, 'AUTOR_NAO_APROVA');
-    expect(refused.body).toContain('Quem criou ou enviou');
+    expect(refused.body).toContain('Quem criou, alterou ou enviou');
     expect(await isApproved(batch)).toBe(false);
 
     const approved = await decide(batch.id, finance);

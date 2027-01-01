@@ -3,6 +3,7 @@ import { authorize, type Principal } from '../../../shared/domain/access.js';
 import { AppError, notFound } from '../../../shared/domain/errors.js';
 import { newId } from '../../../shared/domain/ids.js';
 import {
+  authorsOf,
   currentApprovers,
   deadline,
   decide,
@@ -68,6 +69,7 @@ export async function openRequest(
   await annulCurrent(repo, submission);
   const request: ApprovalRequest = {
     ...submission,
+    coautorIds: submission.coautorIds ?? [],
     id: newId(),
     solicitanteId,
     niveis: rule.niveis,
@@ -99,11 +101,7 @@ export async function isDocumentApproved(
 
 /** Quem é avisado do prazo vencido. Sem ninguém no nível, o Administrador fica sabendo. */
 async function recipients(repo: ApprovalRepository, request: ApprovalRequest): Promise<string[]> {
-  const involved = [
-    request.autorId,
-    request.solicitanteId,
-    ...request.decisoes.map(({ usuarioId }) => usuarioId),
-  ];
+  const involved = [...authorsOf(request), ...request.decisoes.map(({ usuarioId }) => usuarioId)];
   const members = await repo.membersOf(currentApprovers(request), request.contratoId);
   const able = members.filter((id) => !involved.includes(id));
   return able.length > 0 ? able : repo.membersOf(['ADMINISTRADOR'], null);

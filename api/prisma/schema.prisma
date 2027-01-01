@@ -289,6 +289,158 @@ model ParametroFiscal {
   @@map("parametro_fiscal")
 }
 
+enum TipoContrato {
+  PROJETO
+  ALOCACAO
+  SAAS
+}
+
+enum StatusContrato {
+  RASCUNHO
+  EM_APROVACAO
+  ATIVO
+  SUSPENSO
+  ENCERRADO
+  CANCELADO
+}
+
+enum TipoCondicao {
+  ENTRADA
+  MENSALIDADE
+  ESCALONAMENTO
+  MARCO
+  ACEITE_FINAL
+  USO
+  MEDICAO_HORAS
+  DESCONTO
+  CARENCIA
+  REAJUSTE
+}
+
+enum StatusAprovavel {
+  RASCUNHO
+  EM_APROVACAO
+  APROVADO
+  RECUSADO
+}
+
+enum TipoVersaoPlano {
+  BASELINE
+  FORECAST
+}
+
+/// O último número usado em cada série, como CT-2026.
+model Numerador {
+  empresaId String @map("empresa_id") @db.Uuid
+  serie     String
+  ultimo    Int
+
+  @@id([empresaId, serie])
+  @@map("numerador")
+}
+
+model Contrato {
+  id                String         @id @db.Uuid
+  empresaId         String         @map("empresa_id") @db.Uuid
+  numero            String
+  clienteId         String         @map("cliente_id") @db.Uuid
+  nome              String
+  tipo              TipoContrato
+  centroCustoId     String         @map("centro_custo_id") @db.Uuid
+  gestorId          String         @map("gestor_id") @db.Uuid
+  assinatura        DateTime       @db.Date
+  inicioVigencia    DateTime       @map("inicio_vigencia") @db.Date
+  inicioFaturamento DateTime       @map("inicio_faturamento") @db.Date
+  fimVigencia       DateTime       @map("fim_vigencia") @db.Date
+  valorTotal        Decimal        @map("valor_total") @db.Decimal(15, 2)
+  condicaoPgtoDias  Int            @map("condicao_pgto_dias")
+  formaPagamento    FormaPagamento @map("forma_pagamento")
+  status            StatusContrato @default(RASCUNHO)
+  criadoPor         String         @map("criado_por") @db.Uuid
+  alteradoPor       String[]       @default([]) @map("alterado_por") @db.Uuid
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz
+  version           Int            @default(1)
+
+  aditivos    Aditivo[]
+  cronogramas CronogramaReceita[]
+
+  @@unique([empresaId, id])
+  @@unique([empresaId, numero])
+  @@index([empresaId, clienteId])
+  @@index([empresaId, gestorId])
+  @@map("contrato")
+}
+
+model Aditivo {
+  id           String          @id @db.Uuid
+  empresaId    String          @map("empresa_id") @db.Uuid
+  contratoId   String          @map("contrato_id") @db.Uuid
+  numero       Int
+  descricao    String
+  vigenteDesde DateTime        @map("vigente_desde") @db.Date
+  status       StatusAprovavel
+  criadoPor    String          @map("criado_por") @db.Uuid
+  contrato     Contrato        @relation(fields: [empresaId, contratoId], references: [empresaId, id])
+
+  @@unique([empresaId, contratoId, numero])
+  @@map("aditivo")
+}
+
+/// Versão da receita prevista, com as condições de que saiu. Aprovada, não muda mais.
+model CronogramaReceita {
+  id                    String          @id @db.Uuid
+  empresaId             String          @map("empresa_id") @db.Uuid
+  contratoId            String          @map("contrato_id") @db.Uuid
+  aditivoId             String?         @map("aditivo_id") @db.Uuid
+  versao                Int
+  tipo                  TipoVersaoPlano
+  competenciaReferencia String          @map("competencia_referencia") @db.Char(7)
+  valorTotal            Decimal         @map("valor_total") @db.Decimal(15, 2)
+  fimVigencia           DateTime        @map("fim_vigencia") @db.Date
+  status                StatusAprovavel @default(RASCUNHO)
+  aprovadoEm            DateTime?       @map("aprovado_em") @db.Timestamptz
+  contrato              Contrato        @relation(fields: [empresaId, contratoId], references: [empresaId, id])
+
+  condicoes CondicaoComercial[]
+  linhas    LinhaReceita[]
+
+  @@unique([empresaId, id])
+  @@unique([empresaId, contratoId, versao])
+  @@map("cronograma_receita")
+}
+
+model CondicaoComercial {
+  id                String            @id @db.Uuid
+  empresaId         String            @map("empresa_id") @db.Uuid
+  cronogramaId      String            @map("cronograma_id") @db.Uuid
+  ordem             Int
+  tipo              TipoCondicao
+  valor             Decimal?          @db.Decimal(15, 2)
+  percentual        Decimal?          @db.Decimal(9, 6)
+  competenciaInicio String            @map("competencia_inicio") @db.Char(7)
+  competenciaFim    String            @map("competencia_fim") @db.Char(7)
+  observacao        String?
+  cronograma        CronogramaReceita @relation(fields: [empresaId, cronogramaId], references: [empresaId, id])
+
+  @@unique([empresaId, cronogramaId, ordem])
+  @@map("condicao_comercial")
+}
+
+/// `condicao` é a ordem da condição de origem. Desconto tem valor negativo.
+model LinhaReceita {
+  id           String            @id @db.Uuid
+  empresaId    String            @map("empresa_id") @db.Uuid
+  cronogramaId String            @map("cronograma_id") @db.Uuid
+  competencia  String            @db.Char(7)
+  valor        Decimal           @db.Decimal(15, 2)
+  condicao     Int
+  cronograma   CronogramaReceita @relation(fields: [empresaId, cronogramaId], references: [empresaId, id])
+
+  @@index([empresaId, cronogramaId, competencia])
+  @@map("linha_receita")
+}
+
 enum TipoDocumento {
   CONTRATO
   ADITIVO
@@ -330,6 +482,7 @@ model SolicitacaoAprovacao {
   valor         Decimal           @db.Decimal(15, 2)
   conteudoHash  String            @map("conteudo_hash") @db.Char(64)
   autorId       String            @map("autor_id") @db.Uuid
+  coautorIds    String[]          @default([]) @map("coautor_ids") @db.Uuid
   solicitanteId String            @map("solicitante_id") @db.Uuid
   niveis        Json
   prazoHoras    Int               @map("prazo_horas")

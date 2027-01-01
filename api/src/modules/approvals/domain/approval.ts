@@ -47,6 +47,8 @@ export interface ApprovalRequest extends DocumentRef {
   conteudoHash: string;
   /** Quem criou o documento. Pode não ser quem o enviou, e nenhum dos dois decide. */
   autorId: string;
+  /** Quem mais alterou o documento antes do envio. Também não decide. */
+  coautorIds: string[];
   solicitanteId: string;
   niveis: Level[];
   prazoHoras: number;
@@ -123,10 +125,18 @@ export function roleCovers(role: Role, contratoId: string | null): boolean {
   return role.escopoTipo === 'CONTRATO' && contratoId !== null && role.escopoIds.includes(contratoId);
 }
 
+export function authorsOf({ autorId, coautorIds, solicitanteId }: ApprovalRequest): string[] {
+  return [autorId, ...coautorIds, solicitanteId];
+}
+
 /** A única regra de quem pode decidir: vale para a decisão e para a lista de pendências. */
 export function whyCannotDecide(request: ApprovalRequest, usuarioId: string, roles: Role[]): AppError | null {
-  if (usuarioId === request.autorId || usuarioId === request.solicitanteId) {
-    return new AppError('forbidden', 'AUTOR_NAO_APROVA', 'Quem criou ou enviou o documento não pode decidir sobre ele');
+  if (authorsOf(request).includes(usuarioId)) {
+    return new AppError(
+      'forbidden',
+      'AUTOR_NAO_APROVA',
+      'Quem criou, alterou ou enviou o documento não pode decidir sobre ele',
+    );
   }
   const approvers = currentApprovers(request);
   if (!roles.some((role) => approvers.includes(role.perfil) && roleCovers(role, request.contratoId))) {

@@ -52,6 +52,8 @@ export interface Submission extends DocumentRef {
   conteudoHash: string;
   contratoId: string | null;
   autorId: string;
+  /** Quem mais alterou o documento. */
+  coautorIds?: string[];
 }
 
 /**

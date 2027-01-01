@@ -44,6 +44,11 @@ const CATALOG = {
   'approvals:alcada:admin': ['ADMINISTRADOR'],
   'approvals:solicitacao:read': ['ADMINISTRADOR', 'FINANCEIRO', 'GESTOR_CONTRATO'],
   'approvals:solicitacao:decide': ['ADMINISTRADOR', 'FINANCEIRO', 'GESTOR_CONTRATO'],
+  'contracts:contrato:read': ['ADMINISTRADOR', 'FINANCEIRO', 'GESTOR_CONTRATO', 'COMERCIAL'],
+  'contracts:contrato:create': ['ADMINISTRADOR', 'COMERCIAL'],
+  'contracts:contrato:update': ['ADMINISTRADOR', 'COMERCIAL'],
+  'contracts:contrato:admin': ['ADMINISTRADOR'],
+  'contracts:aditivo:create': ['ADMINISTRADOR', 'COMERCIAL'],
 } as const satisfies Record<string, readonly SystemProfile[]>;
 
 export type Permission = keyof typeof CATALOG;
