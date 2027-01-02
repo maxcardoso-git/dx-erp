@@ -67,6 +67,13 @@ export interface MarginRow extends MarginMonth {
   cenario: MarginScenario;
 }
 
+/** Valor bruto de um título do contrato. */
+export interface RealizedAmount {
+  competencia: string;
+  tipo: 'RECEITA' | 'CUSTO';
+  valor: string;
+}
+
 /** Uma revisão da previsão: a receita e os custos que ela propõe e o que isso muda na margem. */
 export interface Forecast {
   id: string;
@@ -153,6 +160,10 @@ export interface ContractRepository {
   listMargin(contratoId: string): Promise<MarginRow[]>;
   /** Troca a margem prevista. O realizado vem dos títulos e fica como está. */
   replaceMargin(contratoId: string, rows: MarginRow[]): Promise<void>;
+  /** O que já virou título no contrato, por mês. A despesa conta depois de aprovada. */
+  listRealized(contratoId: string): Promise<RealizedAmount[]>;
+  /** Troca a margem realizada, e só ela. */
+  replaceRealized(contratoId: string, months: MarginMonth[]): Promise<void>;
 
   /** Os meses fechados da empresa. Os de `lock` não fecham nem reabrem até o fim da transação. */
   listClosedMonths(lock?: string[]): Promise<string[]>;
@@ -187,5 +198,6 @@ export interface ContractReferences<Tx> {
   isActiveCostCenter(tx: Tx, id: string): Promise<boolean>;
   isActivePerson(tx: Tx, id: string): Promise<boolean>;
   listRevenueTaxes(tx: Tx): Promise<RevenueTax[]>;
+  listRealized(tx: Tx, contratoId: string): Promise<RealizedAmount[]>;
   listClosedMonths(tx: Tx, empresaId: string, lock?: string[]): Promise<string[]>;
 }

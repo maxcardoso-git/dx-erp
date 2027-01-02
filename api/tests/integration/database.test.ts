@@ -82,6 +82,18 @@ const SEED: Record<string, string> = {
     VALUES ($1::uuid, $1::uuid, 'nota.xml', 'XML', 1, repeat('0', 64), gen_random_uuid(), now())`,
   arquivo_conteudo: `INSERT INTO arquivo_conteudo (arquivo_id, empresa_id, conteudo)
     VALUES ($1::uuid, $1::uuid, 'x')`,
+  nota_fiscal: `INSERT INTO nota_fiscal (id, empresa_id, direcao, arquivo_id, parceiro_id, numero, emitente,
+      emissao, competencia, valor_bruto, iss, retencoes, valor_liquido, status, enviado_por)
+    VALUES ($1::uuid, $1::uuid, 'RECEBIDA', $1::uuid, $1::uuid, '1', '00000000000000', '2026-01-10', '2026-01',
+      1, 0, 0, 1, 'SEM_PREVISTO', gen_random_uuid())`,
+  titulo: `INSERT INTO titulo (id, empresa_id, natureza, nota_id, parceiro_id, plano_conta_id, competencia,
+      valor_bruto, retencoes, valor_liquido, status, criado_por)
+    VALUES ($1::uuid, $1::uuid, 'PAGAR', $1::uuid, $1::uuid, $1::uuid, '2026-01', 1, 0, 1, 'EM_APROVACAO',
+      gen_random_uuid())`,
+  parcela: `INSERT INTO parcela (empresa_id, titulo_id, numero, vencimento, valor)
+    VALUES ($1::uuid, $1::uuid, 1, '2026-02-10', 1)`,
+  rateio: `INSERT INTO rateio (empresa_id, titulo_id, centro_custo_id, percentual)
+    VALUES ($1::uuid, $1::uuid, $1::uuid, 1)`,
   lancamento_teste: `INSERT INTO lancamento_teste (id, empresa_id, competencia)
     VALUES (gen_random_uuid(), $1, '2026-01')`,
 };

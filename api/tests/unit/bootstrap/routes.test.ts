@@ -94,6 +94,14 @@ const EXPECTED: Record<string, SystemProfile[] | 'public'> = {
   'POST /api/app/v1/contratos/{id}/previsoes': ['ADMINISTRADOR', 'GESTOR_CONTRATO'],
   'GET /api/app/v1/contratos/{id}/margem': READ_CONTRACTS,
   'POST /api/app/v1/contratos/{id}/margem/recalcular': ['ADMINISTRADOR', 'FINANCEIRO'],
+  'GET /api/app/v1/notas': READ_FINANCE,
+  'POST /api/app/v1/notas': ['ADMINISTRADOR', 'FINANCEIRO'],
+  'GET /api/app/v1/notas/{id}': READ_FINANCE,
+  'POST /api/app/v1/notas/{id}/confirmar': ['ADMINISTRADOR', 'FINANCEIRO'],
+  'DELETE /api/app/v1/notas/{id}': ['ADMINISTRADOR', 'FINANCEIRO'],
+  'GET /api/app/v1/titulos': READ_FINANCE,
+  'GET /api/app/v1/titulos/{id}': READ_FINANCE,
+  'POST /api/app/v1/titulos/{id}/reenviar': ['ADMINISTRADOR', 'FINANCEIRO'],
 };
 
 /** Todo caso de uso responde "não encontrado": aqui só importa quem chega até ele. */
@@ -111,6 +119,8 @@ const services = {
   costs: useCases,
   forecasts: useCases,
   files: useCases,
+  invoices: useCases,
+  titles: useCases,
   authentication: new Proxy(
     {
       // O token do teste é o nome do perfil.

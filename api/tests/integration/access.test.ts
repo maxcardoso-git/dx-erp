@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, inject, it } from 'vi
 import { createApp } from '../../src/bootstrap/app.js';
 import { composeIdentity } from '../../src/bootstrap/identity.js';
 import { composeApprovals } from '../../src/bootstrap/approvals.js';
+import { composeBilling } from '../../src/bootstrap/billing.js';
 import { composeContracts } from '../../src/bootstrap/contracts.js';
 import { composeDocuments } from '../../src/bootstrap/documents.js';
 import { composeRegistries } from '../../src/bootstrap/registries.js';
@@ -253,6 +254,7 @@ describe('banco parado (R1.4)', () => {
     const approvals = composeApprovals(common);
     const contracts = composeContracts({ ...common, approvals: approvals.gate });
     const documents = composeDocuments({ ...common, scan: async () => 'LIMPO' });
+    const billing = composeBilling({ ...common, approvals: approvals.gate, files: documents.services.files });
     const app = createApp({
       isReady: async () => false,
       services: {
@@ -261,6 +263,7 @@ describe('banco parado (R1.4)', () => {
         ...approvals.services,
         ...contracts.services,
         ...documents.services,
+        ...billing.services,
       },
     });
     const response = await app.inject({

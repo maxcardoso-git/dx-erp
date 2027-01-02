@@ -55,6 +55,10 @@ const CATALOG = {
   'contracts:margem:recalcular': ['ADMINISTRADOR', 'FINANCEIRO'],
   'documents:arquivo:read': ['ADMINISTRADOR', 'FINANCEIRO'],
   'documents:arquivo:create': ['ADMINISTRADOR', 'FINANCEIRO'],
+  'billing:nota:read': ['ADMINISTRADOR', 'FINANCEIRO'],
+  'billing:nota:upload': ['ADMINISTRADOR', 'FINANCEIRO'],
+  'billing:nota:confirm': ['ADMINISTRADOR', 'FINANCEIRO'],
+  'billing:titulo:read': ['ADMINISTRADOR', 'FINANCEIRO'],
 } as const satisfies Record<string, readonly SystemProfile[]>;
 
 export type Permission = keyof typeof CATALOG;
