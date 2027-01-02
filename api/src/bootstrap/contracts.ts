@@ -4,6 +4,7 @@ import { createMarginJobs, queueMarginRefresh } from '../modules/contracts/adapt
 import { createContractStore } from '../modules/contracts/adapters/outbound/prisma-contract-store.js';
 import { ContractRegistry } from '../modules/contracts/application/contract-registry.js';
 import { CostRegistry } from '../modules/contracts/application/cost-registry.js';
+import { ForecastRegistry } from '../modules/contracts/application/forecast-registry.js';
 import { MarginProjection } from '../modules/contracts/application/margin-projection.js';
 import type { ContractReferences } from '../modules/contracts/application/ports/contracts.js';
 import { REVENUE_TAXES } from '../modules/contracts/domain/margin.js';
@@ -35,6 +36,20 @@ const references: ContractReferences<Transaction> = {
       vigenciaFim: row.vigenciaFim && toDay(row.vigenciaFim),
     }));
   },
+  listClosedMonths: async (tx, empresaId, lock = []) => {
+    if (lock.length > 0) {
+      // Como o gatilho de lançamento: o mês que ainda não tem linha ganha uma, para haver o que travar.
+      const months = [...new Set(lock)].sort();
+      await tx.periodoContabil.createMany({
+        data: months.map((competencia) => ({ empresaId, competencia })),
+        skipDuplicates: true,
+      });
+      await tx.$queryRaw`SELECT 1 FROM periodo_contabil WHERE empresa_id = ${empresaId}::uuid
+        AND competencia = ANY(${months}) ORDER BY competencia FOR SHARE`;
+    }
+    const rows = await tx.periodoContabil.findMany({ where: { status: 'FECHADO' } });
+    return rows.map(({ competencia }) => competencia);
+  },
 };
 
 export function composeContracts({ prisma, approvals, now = () => new Date() }: ContractOptions): {
@@ -48,7 +63,11 @@ export function composeContracts({ prisma, approvals, now = () => new Date() }: 
   const store = createContractStore(prisma, options);
   const margins = new MarginProjection(store);
   return {
-    services: { contracts: new ContractRegistry(store, now), costs: new CostRegistry(store) },
+    services: {
+      contracts: new ContractRegistry(store, now),
+      costs: new CostRegistry(store),
+      forecasts: new ForecastRegistry(store, now),
+    },
     jobs: createMarginJobs(margins),
     margins,
     consumers: {

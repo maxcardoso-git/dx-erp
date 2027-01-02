@@ -1,13 +1,12 @@
 import { rulesQuery, type ApprovalRule } from '../../api/approvals';
-import { formatMoney } from '../../shared/format';
 import { CatalogPage } from '../registries/CatalogPage';
 import { ApprovalRuleEditor } from './ApprovalRuleEditor';
-import { DOCUMENT_TYPES, PROFILES } from './labels';
+import { DOCUMENT_TYPES, formatAmount, PROFILES } from './labels';
 
-const rangeOf = ({ faixa_min, faixa_max }: ApprovalRule): string =>
+const rangeOf = ({ tipo_documento, faixa_min, faixa_max }: ApprovalRule): string =>
   faixa_max
-    ? `${formatMoney(faixa_min)} a ${formatMoney(faixa_max)}`
-    : `A partir de ${formatMoney(faixa_min)}`;
+    ? `${formatAmount(tipo_documento, faixa_min)} a ${formatAmount(tipo_documento, faixa_max)}`
+    : `A partir de ${formatAmount(tipo_documento, faixa_min)}`;
 
 const levelsOf = ({ niveis }: ApprovalRule): string =>
   niveis

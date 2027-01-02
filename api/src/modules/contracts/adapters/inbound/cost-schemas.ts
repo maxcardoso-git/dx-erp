@@ -39,7 +39,7 @@ export const costsResponse = z.object({
   items: z.array(planResponse).describe('As versões do plano, da original à mais nova'),
 });
 
-const figures = z.object({
+export const figures = z.object({
   receita_bruta: z.string(),
   impostos: z.string(),
   receita_liquida: z.string(),
@@ -79,7 +79,7 @@ export const toCostsResponse = (found: {
   })),
 });
 
-const toFigures = (value: MarginFigures): z.infer<typeof figures> => ({
+export const toFigures = (value: MarginFigures): z.infer<typeof figures> => ({
   receita_bruta: value.receitaBruta,
   impostos: value.impostos,
   receita_liquida: value.receitaLiquida,

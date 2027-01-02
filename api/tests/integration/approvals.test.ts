@@ -184,7 +184,12 @@ it('a alçada provisória cobre todo documento: até R$ 5.000,00 e acima, com 48
   const response = await api.call('GET', '/admin/v1/alcadas', { token: created.admin.session.accessToken });
   const items: Array<{ tipo_documento: string }> = response.json().items;
   const rulesOf = (type: string) => items.filter((item) => item.tipo_documento === type);
-  for (const type of DOCUMENT_TYPES) {
+  // Na previsão a faixa é em pontos de margem, e não em reais (R14).
+  expect(rulesOf('PREVISAO')).toMatchObject([
+    { faixa_min: '0.00', faixa_max: '2.00', niveis: [FINANCE_LEVEL], prazo_horas: 48 },
+    { faixa_min: '2.01', faixa_max: null, niveis: [FINANCE_LEVEL, ADMIN_LEVEL], prazo_horas: 48 },
+  ]);
+  for (const type of DOCUMENT_TYPES.filter((document) => document !== 'PREVISAO')) {
     expect(rulesOf(type), type).toMatchObject([
       { faixa_min: '0.00', faixa_max: '5000.00', niveis: [FINANCE_LEVEL], prazo_horas: 48 },
       { faixa_min: '5000.01', faixa_max: null, niveis: [FINANCE_LEVEL, ADMIN_LEVEL], prazo_horas: 48 },

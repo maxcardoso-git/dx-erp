@@ -75,7 +75,12 @@ export function currentSchedule(schedules: Schedule[]): Schedule {
 
 /** O plano com que o contrato nasceu. Contrato aprovado antes de haver planos não tem. */
 export function originalPlan(plans: CostPlan[]): CostPlan | undefined {
-  return plans.find(({ aditivoId }) => aditivoId === null);
+  return plans.find(({ aditivoId, tipo }) => aditivoId === null && tipo === 'BASELINE');
+}
+
+/** O último combinado com o cliente, sem as revisões da previsão. */
+export function agreedSchedule(schedules: Schedule[]): Schedule {
+  return currentSchedule(schedules.filter(({ tipo }) => tipo === 'BASELINE'));
 }
 
 export function currentPlan(plans: CostPlan[]): CostPlan | undefined {

@@ -55,7 +55,12 @@ export function ApprovalRuleEditor({ item, onClose }: EditorProps<ApprovalRule>)
       busy={save.isPending}
       submitLabel={item ? 'Salvar alterações' : 'Criar regra'}
     >
-      <SelectField label="Documento" options={DOCUMENT_TYPES} {...register('tipo_documento')} />
+      <SelectField
+        label="Documento"
+        help="Na previsão do contrato, a faixa é em pontos de margem, e não em reais"
+        options={DOCUMENT_TYPES}
+        {...register('tipo_documento')}
+      />
       <TextField
         label="Valor mínimo"
         help="Em reais, como 5.000,01"

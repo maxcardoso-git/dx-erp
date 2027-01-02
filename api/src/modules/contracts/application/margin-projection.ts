@@ -1,5 +1,6 @@
 import { AppError } from '../../../shared/domain/errors.js';
-import { calculateMargin } from '../domain/margin.js';
+import { withRealized } from '../domain/forecast.js';
+import { calculateMargin, type MarginMonth, type RevenueTax } from '../domain/margin.js';
 import { competenceOf } from '../domain/revenue-schedule.js';
 import { currentPlan, currentSchedule, originalPlan } from './contract-access.js';
 import type {
@@ -11,23 +12,35 @@ import type {
   Schedule,
 } from './ports/contracts.js';
 
-/** O realizado entra quando houver títulos: até lá, não tem linhas. */
+/** A margem prevista de uma versão da receita e dos custos. */
+export function plannedMargin(
+  contract: Contract,
+  schedule: Schedule,
+  plan: CostPlan | undefined,
+  taxes: RevenueTax[],
+): MarginMonth[] {
+  return calculateMargin({
+    from: competenceOf(contract.inicioVigencia),
+    to: competenceOf(schedule.fimVigencia),
+    linhas: schedule.linhas,
+    itens: plan?.itens ?? [],
+    taxes,
+  });
+}
+
+/** A margem prevista: a de quando o contrato nasceu e a que vale hoje. */
 async function computeMargin(repo: ContractRepository, contract: Contract): Promise<MarginRow[]> {
   const schedules = await repo.listSchedules(contract.id);
   const plans = await repo.listCostPlans(contract.id);
   const taxes = await repo.listRevenueTaxes();
   const current = currentSchedule(schedules);
-  const rowsOf = (cenario: MarginRow['cenario'], schedule: Schedule, plan?: CostPlan): MarginRow[] =>
-    calculateMargin({
-      from: competenceOf(contract.inicioVigencia),
-      to: competenceOf(schedule.fimVigencia),
-      linhas: schedule.linhas,
-      itens: plan?.itens ?? [],
-      taxes,
-    }).map((month) => ({ cenario, ...month }));
+  // O mês que fechou segue com o realizado da última revisão, mesmo depois de um aditivo.
+  const revised = (await repo.listForecasts(contract.id)).findLast(({ status }) => status === 'APROVADO');
+  const original = plannedMargin(contract, schedules[0] ?? current, originalPlan(plans), taxes);
+  const planned = plannedMargin(contract, current, currentPlan(plans), taxes);
   return [
-    ...rowsOf('ORIGINAL', schedules[0] ?? current, originalPlan(plans)),
-    ...rowsOf('ATUAL', current, currentPlan(plans)),
+    ...original.map((month) => ({ cenario: 'ORIGINAL' as const, ...month })),
+    ...withRealized(planned, revised?.realizado ?? []).map((month) => ({ cenario: 'ATUAL' as const, ...month })),
   ];
 }
 
@@ -75,7 +88,7 @@ export class MarginProjection {
   async #matches(repo: ContractRepository, id: string): Promise<boolean> {
     const contract = await repo.find(id, null, { lock: true });
     if (!contract) return true;
-    const saved = await repo.listMargin(id);
+    const saved = (await repo.listMargin(id)).filter(({ cenario }) => cenario !== 'REALIZADO');
     const expected = await computeMargin(repo, contract);
     if (saved.length === 0) {
       await repo.replaceMargin(id, expected);

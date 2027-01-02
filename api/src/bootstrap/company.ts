@@ -32,9 +32,15 @@ const PROVISIONAL_RULES: Array<Pick<ApprovalRule, 'faixaMin' | 'faixaMax' | 'niv
   { faixaMin: '5000.01', faixaMax: null, niveis: [FINANCE_LEVEL, ADMIN_LEVEL], prazoHoras: 48 },
 ];
 
+/** A faixa da previsão é em pontos de margem: até 2, um nível; acima, dois (R14). */
+const FORECAST_RULES: typeof PROVISIONAL_RULES = [
+  { faixaMin: '0.00', faixaMax: '2.00', niveis: [FINANCE_LEVEL], prazoHoras: 48 },
+  { faixaMin: '2.01', faixaMax: null, niveis: [FINANCE_LEVEL, ADMIN_LEVEL], prazoHoras: 48 },
+];
+
 async function createProvisionalRules(tx: Transaction, empresaId: string): Promise<void> {
   const rules = DOCUMENT_TYPES.flatMap((tipoDocumento) =>
-    PROVISIONAL_RULES.map((rule) => ({ ...rule, tipoDocumento, id: newId() })),
+    (tipoDocumento === 'PREVISAO' ? FORECAST_RULES : PROVISIONAL_RULES).map((rule) => ({ ...rule, tipoDocumento, id: newId() })),
   );
   await insertRules(tx, empresaId, rules);
 }

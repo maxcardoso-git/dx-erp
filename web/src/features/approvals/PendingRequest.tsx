@@ -1,11 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { contractQuery, type ApprovalRequest, type Decision } from '../../api/approvals';
-import { formatDate, formatDateTime, formatMoney } from '../../shared/format';
+import { formatDate, formatDateTime } from '../../shared/format';
 import { Button } from '../../shared/ui/Button';
 import { Details } from '../../shared/ui/Details';
 import { DecisionForm, DECISIONS } from './DecisionForm';
-import { DOCUMENT_TYPES } from './labels';
+import { DOCUMENT_TYPES, formatAmount } from './labels';
 
 interface PendingRequestProps {
   request: ApprovalRequest;
@@ -33,7 +33,10 @@ export function PendingRequest({ request, busy, onDecide }: PendingRequestProps)
       )}
       <Details
         items={{
-          Valor: formatMoney(valor),
+          [tipo_documento === 'PREVISAO' ? 'Mudança na margem' : 'Valor']: formatAmount(
+            tipo_documento,
+            valor,
+          ),
           Nível: `${nivel_atual} de ${total_niveis}`,
           [late ? 'Prazo vencido em' : 'Decidir até']: formatDateTime(expira_em),
           ...(contract.data && {

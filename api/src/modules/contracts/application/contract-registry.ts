@@ -12,7 +12,9 @@ import {
   type Condition,
 } from '../domain/revenue-schedule.js';
 import { contentHash, decideAmendment } from './approval-outcome.js';
+import { decideForecast } from './forecast-outcome.js';
 import {
+  agreedSchedule,
   changeContract,
   currentPlan,
   currentSchedule,
@@ -31,6 +33,7 @@ import type {
   ContractRepository,
   ContractStore,
   CostPlan,
+  Forecast,
   Schedule,
 } from './ports/contracts.js';
 
@@ -97,11 +100,22 @@ function draftOf(contract: Contract, condicoes: Condition[], id: string): Schedu
   };
 }
 
-async function refusePendingAmendment(repo: ContractRepository, contratoId: string): Promise<void> {
-  const pending = (await repo.listAmendments(contratoId)).find(({ status }) => status === 'EM_APROVACAO');
-  if (!pending) return;
-  await repo.annulApproval({ tipoDocumento: 'ADITIVO', documentoId: pending.id });
-  await decideAmendment(repo, pending, null);
+async function pendingForecast(repo: ContractRepository, contratoId: string): Promise<Forecast | undefined> {
+  return (await repo.listForecasts(contratoId)).find(({ status }) => status === 'EM_APROVACAO');
+}
+
+/** O contrato acabou: o aditivo ou a previsão que esperava aprovação deixa de valer. */
+async function refusePending(repo: ContractRepository, contratoId: string): Promise<void> {
+  const amendment = (await repo.listAmendments(contratoId)).find(({ status }) => status === 'EM_APROVACAO');
+  if (amendment) {
+    await repo.annulApproval({ tipoDocumento: 'ADITIVO', documentoId: amendment.id });
+    await decideAmendment(repo, amendment, null);
+  }
+  const forecast = await pendingForecast(repo, contratoId);
+  if (forecast) {
+    await repo.annulApproval({ tipoDocumento: 'PREVISAO', documentoId: forecast.id });
+    await decideForecast(repo, forecast, null);
+  }
 }
 
 /** Os custos que passam a valer com o aditivo, já conferidos. `null` quando ele não os muda. */
@@ -290,7 +304,7 @@ export class ContractRegistry {
     const target = { principal, permission: 'contracts:contrato:admin', id, version, origin } as const;
     return this.#change(target, async (repo, before) => {
       const status = nextStatus(before.status, transition);
-      if (transition === 'encerrar' || transition === 'cancelar') await refusePendingAmendment(repo, id);
+      if (transition === 'encerrar' || transition === 'cancelar') await refusePending(repo, id);
       return moveTo(repo, before, status, motivo);
     });
   }
@@ -314,10 +328,13 @@ export class ContractRegistry {
       if (previous.some(({ status }) => status === 'EM_APROVACAO')) {
         throw new AppError('conflict', 'ADITIVO_PENDENTE', 'Este contrato já tem um aditivo em aprovação');
       }
+      if (await pendingForecast(repo, id)) {
+        throw new AppError('conflict', 'PREVISAO_PENDENTE', 'Este contrato já tem uma previsão em aprovação');
+      }
       const linhas = generateSchedule({ ...contract, valorTotal, fimVigencia, condicoes });
       assertAddsUp(linhas, valorTotal);
       const schedules = await repo.listSchedules(id);
-      assertKeepsPast(currentSchedule(schedules).linhas, linhas, vigenteDesde);
+      assertKeepsPast(agreedSchedule(schedules).linhas, linhas, vigenteDesde);
 
       const amendment: Amendment = {
         id: newId(),

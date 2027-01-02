@@ -11,8 +11,10 @@ import { registerCatalogRoutes } from '../modules/catalog/adapters/inbound/catal
 import type { FinancialCatalog } from '../modules/catalog/application/financial-catalog.js';
 import { registerContractRoutes } from '../modules/contracts/adapters/inbound/contract-routes.js';
 import { registerCostRoutes } from '../modules/contracts/adapters/inbound/cost-routes.js';
+import { registerForecastRoutes } from '../modules/contracts/adapters/inbound/forecast-routes.js';
 import type { ContractRegistry } from '../modules/contracts/application/contract-registry.js';
 import type { CostRegistry } from '../modules/contracts/application/cost-registry.js';
+import type { ForecastRegistry } from '../modules/contracts/application/forecast-registry.js';
 import { registerFileRoutes } from '../modules/documents/adapters/inbound/file-routes.js';
 import type { FileStorage } from '../modules/documents/application/file-storage.js';
 import { registerIdentityAdminRoutes } from '../modules/identity/adapters/inbound/admin-routes.js';
@@ -51,6 +53,7 @@ export interface ApprovalServices {
 export interface ContractServices {
   contracts: ContractRegistry;
   costs: CostRegistry;
+  forecasts: ForecastRegistry;
 }
 
 export interface DocumentServices {
@@ -112,6 +115,7 @@ function registerApi(
           registerApprovalRequestRoutes(scope, approvalRequests);
           registerContractRoutes(scope, services.contracts);
           registerCostRoutes(scope, services.costs);
+          registerForecastRoutes(scope, services.forecasts);
         },
         { prefix: '/app/v1' },
       );

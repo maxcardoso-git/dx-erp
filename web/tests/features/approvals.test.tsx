@@ -57,6 +57,16 @@ describe('aprovações (R8)', () => {
     );
   });
 
+  it('a previsão mostra quantos pontos a margem muda, e não reais', async () => {
+    const forecast = request('p3', { tipo_documento: 'PREVISAO', valor: '2.01' });
+    stubApi({ ...session(), [PENDING]: always({ items: [forecast], next_cursor: null }) });
+    open();
+    const shown = await card('Previsão do contrato · Projeto Fictício');
+    expect(shown).toHaveTextContent('Mudança na margem');
+    expect(shown).toHaveTextContent('2,01 pontos');
+    expect(shown).not.toHaveTextContent('R$');
+  });
+
   it('aprovar pede confirmação e diz que falta o próximo nível', async () => {
     const calls = stubApi({
       ...session(),

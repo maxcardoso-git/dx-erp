@@ -17,7 +17,7 @@ const PAYMENT_METHODS = ['BOLETO', 'PIX', 'TRANSFERENCIA', 'CARTAO'] as const;
 
 const texto = z.string().trim().min(1).max(200);
 const dia = z.iso.date().refine((day) => day >= '1900-01-01', 'Data anterior a 1900');
-const competencia = z
+export const competencia = z
   .string()
   .regex(/^(?:19|[2-9]\d)\d{2}-(?:0[1-9]|1[0-2])$/, 'Informe o ano e o mês, como 2026-01');
 const dinheiro = z
@@ -26,7 +26,7 @@ const dinheiro = z
 const fracao = z
   .string()
   .regex(/^(?=.*[1-9])(?:0(?:\.\d{1,6})?|1(?:\.0{1,6})?)$/, 'Informe uma fração de 0 a 1, como 0.05 para 5%');
-const custo = z
+export const valorOuZero = z
   .string()
   .regex(/^\d{1,13}(?:\.\d{1,2})?$/, 'Informe um valor com até 2 casas, como 12500.00');
 export const version = z.number().int().min(1).describe('A versão que a pessoa estava vendo');
@@ -50,7 +50,7 @@ export const custos = z
       id: z.uuid().optional().describe('O item que já existe no contrato. Sem ele, o item é novo'),
       tipo: z.enum(COST_TYPES),
       descricao: texto,
-      meses: z.array(z.strictObject({ competencia, valor: custo })).min(1).max(600),
+      meses: z.array(z.strictObject({ competencia, valor: valorOuZero })).min(1).max(600),
     }),
   )
   .min(1)
@@ -96,7 +96,7 @@ export const amendmentBody = z.strictObject({
     .describe('Todos os custos do contrato com o aditivo. Sem eles, os custos seguem como estão'),
 });
 
-const toCents = (value: string): string => new Decimal(value).toFixed(2);
+export const toCents = (value: string): string => new Decimal(value).toFixed(2);
 
 const toMinimum = (value: string | null): string | null => value && new Decimal(value).toString();
 

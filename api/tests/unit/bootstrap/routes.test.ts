@@ -90,6 +90,8 @@ const EXPECTED: Record<string, SystemProfile[] | 'public'> = {
   'GET /api/app/v1/contratos/{id}/cronogramas': READ_CONTRACTS,
   'GET /api/app/v1/contratos/{id}/custos': READ_CONTRACTS,
   'PUT /api/app/v1/contratos/{id}/custos': [...WRITE_CONTRACTS, 'GESTOR_CONTRATO'],
+  'GET /api/app/v1/contratos/{id}/previsoes': READ_CONTRACTS,
+  'POST /api/app/v1/contratos/{id}/previsoes': ['ADMINISTRADOR', 'GESTOR_CONTRATO'],
   'GET /api/app/v1/contratos/{id}/margem': READ_CONTRACTS,
   'POST /api/app/v1/contratos/{id}/margem/recalcular': ['ADMINISTRADOR', 'FINANCEIRO'],
 };
@@ -107,6 +109,7 @@ const services = {
   approvalRequests: useCases,
   contracts: useCases,
   costs: useCases,
+  forecasts: useCases,
   files: useCases,
   authentication: new Proxy(
     {

@@ -18,7 +18,7 @@ docker compose run --rm \
   migrate node dist/bootstrap/create-company.js
 ```
 
-Com `-e ALCADA_PROVISORIA=sim`, a empresa já nasce com a regra provisória de aprovação da homologação: até R$ 5.000,00 aprova o Financeiro; acima, o Financeiro e depois o Administrador, com 48 horas por nível. Sem ela, todo envio para aprovação é recusado até o Administrador cadastrar as alçadas.
+Com `-e ALCADA_PROVISORIA=sim`, a empresa já nasce com a regra provisória de aprovação da homologação: até R$ 5.000,00 aprova o Financeiro; acima, o Financeiro e depois o Administrador, com 48 horas por nível. Na previsão do contrato, a faixa é em pontos de margem: até 2, um nível; acima, os dois. Sem ela, todo envio para aprovação é recusado até o Administrador cadastrar as alçadas.
 
 ## Verificações para o CI
 
