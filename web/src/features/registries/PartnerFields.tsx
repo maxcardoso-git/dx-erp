@@ -20,7 +20,10 @@ export function PartnerFields({ register, errors, isCustomer, isContractor }: Pa
       <TextField
         label="Razão social"
         error={errors.razao_social?.message}
-        {...register('razao_social', { required: 'Digite a razão social', maxLength: 200 })}
+        {...register('razao_social', {
+          required: 'Digite a razão social',
+          maxLength: { value: 200, message: 'Digite até 200 caracteres' },
+        })}
       />
       <TextField
         label="Nome fantasia (opcional)"
