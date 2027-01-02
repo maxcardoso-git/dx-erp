@@ -555,6 +555,121 @@ model MargemContrato {
   @@map("margem_contrato")
 }
 
+enum DirecaoNota {
+  EMITIDA
+  RECEBIDA
+}
+
+/// SEM_PREVISTO: a nota recebida ainda não tem pedido nem prévia com que se comparar.
+enum StatusNota {
+  CONFERIDA
+  DIVERGENTE
+  SEM_PREVISTO
+  CONFIRMADA
+}
+
+enum MotivoDivergencia {
+  GLOSA
+  DESCONTO
+  ERRO_EMISSAO
+}
+
+enum NaturezaTitulo {
+  RECEBER
+  PAGAR
+}
+
+enum StatusTitulo {
+  EM_APROVACAO
+  RECUSADO
+  ABERTO
+}
+
+/// A mesma nota, do mesmo emitente e número, só entra uma vez na empresa.
+model NotaFiscal {
+  id            String             @id @db.Uuid
+  empresaId     String             @map("empresa_id") @db.Uuid
+  direcao       DirecaoNota
+  arquivoId     String             @map("arquivo_id") @db.Uuid
+  parceiroId    String             @map("parceiro_id") @db.Uuid
+  contratoId    String?            @map("contrato_id") @db.Uuid
+  numero        String             @db.VarChar(20)
+  emitente      String             @db.VarChar(14)
+  emissao       DateTime           @db.Date
+  competencia   String             @db.Char(7)
+  valorBruto    Decimal            @map("valor_bruto") @db.Decimal(15, 2)
+  iss           Decimal            @db.Decimal(15, 2)
+  retencoes     Decimal            @db.Decimal(15, 2)
+  valorLiquido  Decimal            @map("valor_liquido") @db.Decimal(15, 2)
+  esperado      Decimal?           @db.Decimal(15, 2)
+  diferenca     Decimal?           @db.Decimal(15, 2)
+  motivo        MotivoDivergencia?
+  status        StatusNota
+  enviadoPor    String             @map("enviado_por") @db.Uuid
+  confirmadoPor String?            @map("confirmado_por") @db.Uuid
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz
+  version       Int                @default(1)
+  titulo        Titulo?
+
+  @@unique([empresaId, id])
+  @@unique([empresaId, emitente, numero])
+  @@index([empresaId, contratoId, competencia])
+  @@map("nota_fiscal")
+}
+
+/// Conta a receber ou a pagar. Uma nota gera um só título.
+model Titulo {
+  id           String         @id @db.Uuid
+  empresaId    String         @map("empresa_id") @db.Uuid
+  natureza     NaturezaTitulo
+  notaId       String         @map("nota_id") @db.Uuid
+  parceiroId   String         @map("parceiro_id") @db.Uuid
+  contratoId   String?        @map("contrato_id") @db.Uuid
+  itemCustoId  String?        @map("item_custo_id") @db.Uuid
+  planoContaId String         @map("plano_conta_id") @db.Uuid
+  competencia  String         @db.Char(7)
+  valorBruto   Decimal        @map("valor_bruto") @db.Decimal(15, 2)
+  retencoes    Decimal        @db.Decimal(15, 2)
+  valorLiquido Decimal        @map("valor_liquido") @db.Decimal(15, 2)
+  status       StatusTitulo
+  criadoPor    String         @map("criado_por") @db.Uuid
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  version      Int            @default(1)
+  nota         NotaFiscal     @relation(fields: [empresaId, notaId], references: [empresaId, id])
+  parcelas     Parcela[]
+  rateios      Rateio[]
+
+  @@unique([empresaId, id])
+  @@unique([empresaId, notaId])
+  @@index([empresaId, contratoId, competencia])
+  @@map("titulo")
+}
+
+model Parcela {
+  empresaId  String   @map("empresa_id") @db.Uuid
+  tituloId   String   @map("titulo_id") @db.Uuid
+  numero     Int
+  vencimento DateTime @db.Date
+  valor      Decimal  @db.Decimal(15, 2)
+  titulo     Titulo   @relation(fields: [empresaId, tituloId], references: [empresaId, id])
+
+  @@id([tituloId, numero])
+  @@index([empresaId, vencimento])
+  @@map("parcela")
+}
+
+/// O percentual é uma fração: 25% é 0,25.
+model Rateio {
+  empresaId     String  @map("empresa_id") @db.Uuid
+  tituloId      String  @map("titulo_id") @db.Uuid
+  centroCustoId String  @map("centro_custo_id") @db.Uuid
+  percentual    Decimal @db.Decimal(9, 6)
+  titulo        Titulo  @relation(fields: [empresaId, tituloId], references: [empresaId, id])
+
+  @@id([tituloId, centroCustoId])
+  @@map("rateio")
+}
+
 enum TipoDocumento {
   CONTRATO
   ADITIVO

@@ -7,6 +7,9 @@ import {
 } from '../modules/approvals/adapters/inbound/approval-routes.js';
 import type { ApprovalRequests } from '../modules/approvals/application/approval-requests.js';
 import type { ApprovalRules } from '../modules/approvals/application/approval-rules.js';
+import { registerInvoiceRoutes, registerTitleRoutes } from '../modules/billing/adapters/inbound/billing-routes.js';
+import type { InvoiceDesk } from '../modules/billing/application/invoice-desk.js';
+import type { TitleLedger } from '../modules/billing/application/titles.js';
 import { registerCatalogRoutes } from '../modules/catalog/adapters/inbound/catalog-routes.js';
 import type { FinancialCatalog } from '../modules/catalog/application/financial-catalog.js';
 import { registerContractRoutes } from '../modules/contracts/adapters/inbound/contract-routes.js';
@@ -60,11 +63,17 @@ export interface DocumentServices {
   files: FileStorage;
 }
 
+export interface BillingServices {
+  invoices: InvoiceDesk;
+  titles: TitleLedger;
+}
+
 export type ApiServices = IdentityServices &
   RegistryServices &
   ApprovalServices &
   ContractServices &
-  DocumentServices;
+  DocumentServices &
+  BillingServices;
 
 export interface AppDependencies {
   isReady: () => Promise<boolean>;
@@ -116,6 +125,8 @@ function registerApi(
           registerContractRoutes(scope, services.contracts);
           registerCostRoutes(scope, services.costs);
           registerForecastRoutes(scope, services.forecasts);
+          registerInvoiceRoutes(scope, services.invoices);
+          registerTitleRoutes(scope, services.titles);
         },
         { prefix: '/app/v1' },
       );

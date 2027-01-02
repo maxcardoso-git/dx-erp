@@ -16,6 +16,10 @@ export const isUniqueViolation = (error: unknown): boolean => hasCode(error, 'P2
 /** Outro registro ainda aponta para o que se quis excluir. */
 export const isForeignKeyViolation = (error: unknown): boolean => hasCode(error, 'P2003');
 
+/** O gatilho do banco recusou um lançamento em mês fechado. */
+export const isClosedPeriod = (error: unknown): boolean =>
+  error instanceof Error && /\bPERIODO_FECHADO\b/.test(error.message);
+
 /**
  * Banco parado, conexão perdida ou limite de tempo do contrato "Acesso aos dados".
  * O erro chega embrulhado de formas diferentes, por isso a busca nas causas.

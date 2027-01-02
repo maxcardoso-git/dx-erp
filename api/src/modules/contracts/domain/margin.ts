@@ -69,6 +69,25 @@ export function calculateMargin({ from, to, linhas, itens, taxes }: MarginInput)
   });
 }
 
+/** A margem do que já aconteceu. Só tem os meses em que houve receita ou custo. */
+export function realizedMargin(
+  receitas: MarginInput['linhas'],
+  custos: MarginInput['linhas'],
+  taxes: RevenueTax[],
+): MarginMonth[] {
+  const revenue = byMonth(receitas);
+  const costs = byMonth(custos);
+  return [...new Set([...revenue.keys(), ...costs.keys()])].sort().map((competencia) => {
+    const receitaBruta = revenue.get(competencia) ?? '0.00';
+    return {
+      competencia,
+      receitaBruta,
+      impostos: taxesOf(receitaBruta, competencia, taxes).toFixed(2),
+      custos: costs.get(competencia) ?? '0.00',
+    };
+  });
+}
+
 export function figuresOf(months: Amounts[]): MarginFigures {
   const sum = (field: keyof Amounts): Decimal =>
     months.reduce((total, month) => total.plus(month[field]), new Decimal(0));

@@ -1,6 +1,6 @@
 import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { AppError, type ErrorKind } from '../domain/errors.js';
-import { isDatabaseUnavailable } from './database-errors.js';
+import { isClosedPeriod, isDatabaseUnavailable } from './database-errors.js';
 
 const STATUS: Record<ErrorKind, number> = {
   unauthenticated: 401,
@@ -66,6 +66,9 @@ export function registerProblemDetails(app: FastifyInstance): void {
     if (isDatabaseUnavailable(error)) {
       request.log.error({ code: error.code }, 'banco indisponível');
       return sendProblem(request, reply, 503, 'SISTEMA_INDISPONIVEL', 'O sistema não está pronto');
+    }
+    if (isClosedPeriod(error)) {
+      return sendProblem(request, reply, 409, 'PERIODO_FECHADO', 'O mês deste lançamento já foi fechado');
     }
     const status = error.statusCode ?? 500;
     if (status === 429) {

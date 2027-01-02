@@ -6,7 +6,7 @@ import { assertDraft } from '../domain/contract.js';
 import { assertCosts, assertOwnItems, type CostItem } from '../domain/cost-plan.js';
 import { competenceOf } from '../domain/revenue-schedule.js';
 import { changeContract, originalPlan, reachOf, readContract } from './contract-access.js';
-import { refreshMargin } from './margin-projection.js';
+import { refreshMargin, refreshRealized } from './margin-projection.js';
 import type { Contract, ContractStore, CostPlan, MarginRow } from './ports/contracts.js';
 
 /** Sem `id`, o item é novo. */
@@ -96,7 +96,7 @@ export class CostRegistry {
     }));
   }
 
-  /** Refaz a margem a partir dos planos e das alíquotas. Repetir dá o mesmo valor. */
+  /** Refaz a margem a partir dos planos, dos títulos e das alíquotas. Repetir dá o mesmo valor. */
   async recalculate(principal: Principal, id: string, origin: RequestOrigin): Promise<ContractMargin> {
     const reach = reachOf(principal, 'contracts:margem:recalcular');
     const { empresaId, usuarioId } = principal;
@@ -104,6 +104,7 @@ export class CostRegistry {
       const contract = await repo.find(id, reach, { lock: true });
       if (!contract) throw notFound();
       await refreshMargin(repo, contract);
+      await refreshRealized(repo, id);
       await repo.audit({ action: 'MARGEM_RECALCULADA', entity: 'contrato', entityId: id });
       return { contract, rows: await repo.listMargin(id) };
     });

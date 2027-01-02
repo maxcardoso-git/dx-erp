@@ -95,6 +95,14 @@ export class FileStorage {
     return found;
   }
 
+  /** Para os módulos que leem o arquivo. Antes de o antivírus liberar, recusa com o motivo. */
+  async read(principal: Principal, id: string): Promise<{ file: StoredFile; content: Uint8Array }> {
+    const file = await this.#visible(principal, 'documents:arquivo:read', id);
+    const found = await this.#store.readClean(principal.empresaId, id);
+    if (!found) throw blocked(file);
+    return found;
+  }
+
   async #visible(principal: Principal, permission: Permission, id: string): Promise<StoredFile> {
     const grants = authorize(principal, permission);
     const file = await this.#store.find(principal.empresaId, id);

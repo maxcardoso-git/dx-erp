@@ -1,6 +1,6 @@
 import { AppError } from '../../../shared/domain/errors.js';
 import { withRealized } from '../domain/forecast.js';
-import { calculateMargin, type MarginMonth, type RevenueTax } from '../domain/margin.js';
+import { calculateMargin, realizedMargin, type MarginMonth, type RevenueTax } from '../domain/margin.js';
 import { competenceOf } from '../domain/revenue-schedule.js';
 import { currentPlan, currentSchedule, originalPlan } from './contract-access.js';
 import type {
@@ -49,6 +49,14 @@ export async function refreshMargin(repo: ContractRepository, contract: Contract
   await repo.replaceMargin(contract.id, await computeMargin(repo, contract));
 }
 
+/** Soma de novo os títulos do contrato. Repetir dá o mesmo valor. Chame com o contrato travado. */
+export async function refreshRealized(repo: ContractRepository, contratoId: string): Promise<void> {
+  const amounts = await repo.listRealized(contratoId);
+  const linesOf = (kind: 'RECEITA' | 'CUSTO') => amounts.filter(({ tipo }) => tipo === kind);
+  const months = realizedMargin(linesOf('RECEITA'), linesOf('CUSTO'), await repo.listRevenueTaxes());
+  await repo.replaceRealized(contratoId, months);
+}
+
 const fingerprint = (rows: MarginRow[]): string =>
   rows
     .map((row) => [row.cenario, row.competencia, row.receitaBruta, row.impostos, row.custos].join(' '))
@@ -66,7 +74,9 @@ export class MarginProjection {
   async refresh(empresaId: string, contratoId: string): Promise<void> {
     await this.#store.run({ empresaId }, async (repo) => {
       const contract = await repo.find(contratoId, null, { lock: true });
-      if (contract) await refreshMargin(repo, contract);
+      if (!contract) return;
+      await refreshMargin(repo, contract);
+      await refreshRealized(repo, contract.id);
     });
   }
 

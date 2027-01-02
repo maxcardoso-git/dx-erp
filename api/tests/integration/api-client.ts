@@ -3,6 +3,7 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { generateSync } from 'otplib';
 import { createApp } from '../../src/bootstrap/app.js';
 import { composeApprovals } from '../../src/bootstrap/approvals.js';
+import { composeBilling, mergeConsumers } from '../../src/bootstrap/billing.js';
 import { createCompany } from '../../src/bootstrap/company.js';
 import { composeContracts } from '../../src/bootstrap/contracts.js';
 import { composeDocuments } from '../../src/bootstrap/documents.js';
@@ -100,6 +101,7 @@ export class ApiClient {
     });
     this.payees = registries.payees;
     const documents = composeDocuments({ ...common, masterKey, scan: (content) => this.scan(content) });
+    const billing = composeBilling({ ...common, approvals: approvals.gate, files: documents.services.files });
     this.app = createApp({
       isReady: async () => true,
       services: {
@@ -108,6 +110,7 @@ export class ApiClient {
         ...approvals.services,
         ...contracts.services,
         ...documents.services,
+        ...billing.services,
       },
       metrics,
       trustedProxies: 1,
@@ -115,7 +118,7 @@ export class ApiClient {
     this.#worker = new Worker({
       prisma: this.#prisma,
       jobs: { ...jobs, ...registries.jobs, ...approvals.jobs, ...contracts.jobs, ...documents.jobs },
-      consumers: contracts.consumers,
+      consumers: mergeConsumers(contracts.consumers, billing.consumers),
       onError: ({ type = 'fila', reason }) => this.failures.push({ type, reason }),
     });
     this.#audit = identity.audit;

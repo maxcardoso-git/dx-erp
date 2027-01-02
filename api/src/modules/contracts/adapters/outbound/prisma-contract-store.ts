@@ -255,6 +255,14 @@ export function createContractRepository(
       await tx.margemContrato.createMany({ data: rows.map((row) => ({ ...row, empresaId, contratoId })) });
     },
 
+    listRealized: (contratoId) => references.listRealized(tx, contratoId),
+    async replaceRealized(contratoId, months) {
+      await tx.margemContrato.deleteMany({ where: { contratoId, cenario: 'REALIZADO' } });
+      await tx.margemContrato.createMany({
+        data: months.map((month) => ({ ...month, cenario: 'REALIZADO' as const, empresaId, contratoId })),
+      });
+    },
+
     listClosedMonths: (lock) => references.listClosedMonths(tx, empresaId, lock),
     async listForecasts(contratoId) {
       // O id segue a ordem de criação.

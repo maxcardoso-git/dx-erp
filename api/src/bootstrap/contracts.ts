@@ -1,6 +1,10 @@
 import type { ApprovalGate } from '../modules/approvals/application/ports/approvals.js';
 import { createDecisionConsumer } from '../modules/contracts/adapters/outbound/decision-consumer.js';
-import { createMarginJobs, queueMarginRefresh } from '../modules/contracts/adapters/outbound/margin-jobs.js';
+import {
+  createMarginJobs,
+  createRealizedConsumer,
+  queueMarginRefresh,
+} from '../modules/contracts/adapters/outbound/margin-jobs.js';
 import { createContractStore } from '../modules/contracts/adapters/outbound/prisma-contract-store.js';
 import { ContractRegistry } from '../modules/contracts/application/contract-registry.js';
 import { CostRegistry } from '../modules/contracts/application/cost-registry.js';
@@ -34,6 +38,17 @@ const references: ContractReferences<Transaction> = {
       aliquota: row.aliquota.toString(),
       vigenciaInicio: toDay(row.vigenciaInicio),
       vigenciaFim: row.vigenciaFim && toDay(row.vigenciaFim),
+    }));
+  },
+  listRealized: async (tx, contratoId) => {
+    const rows = await tx.titulo.findMany({
+      where: { contratoId, status: { notIn: ['EM_APROVACAO', 'RECUSADO'] } },
+      select: { competencia: true, natureza: true, valorBruto: true },
+    });
+    return rows.map(({ competencia, natureza, valorBruto }) => ({
+      competencia,
+      tipo: natureza === 'RECEBER' ? ('RECEITA' as const) : ('CUSTO' as const),
+      valor: valorBruto.toFixed(2),
     }));
   },
   listClosedMonths: async (tx, empresaId, lock = []) => {
@@ -74,6 +89,7 @@ export function composeContracts({ prisma, approvals, now = () => new Date() }: 
       DocumentoAprovado: { contracts: createDecisionConsumer(options, true, now) },
       DocumentoRecusado: { contracts: createDecisionConsumer(options, false, now) },
       AliquotaAlterada: { contracts: queueMarginRefresh },
+      RealizadoAlterado: { contracts: createRealizedConsumer(options) },
     },
   };
 }
