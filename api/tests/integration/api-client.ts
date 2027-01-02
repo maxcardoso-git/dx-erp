@@ -8,6 +8,7 @@ import { createCompany } from '../../src/bootstrap/company.js';
 import { composeContracts } from '../../src/bootstrap/contracts.js';
 import { composeDocuments } from '../../src/bootstrap/documents.js';
 import { composeIdentity } from '../../src/bootstrap/identity.js';
+import { composePayments } from '../../src/bootstrap/payables.js';
 import { composeRegistries } from '../../src/bootstrap/registries.js';
 import type { ApprovalGate } from '../../src/modules/approvals/application/ports/approvals.js';
 import type { VirusScanner } from '../../src/modules/documents/application/ports/documents.js';
@@ -18,6 +19,8 @@ import {
   unavailableCnpjLookup,
 } from '../../src/modules/parties/adapters/outbound/cnpj-lookup.js';
 import { isValidCnpj } from '../../src/modules/parties/domain/cnpj.js';
+import { simulatedPaymentBank } from '../../src/modules/payables/adapters/outbound/payment-bank.js';
+import type { PaymentBank } from '../../src/modules/payables/application/ports/payables.js';
 import { SYSTEM_PROFILES, type SystemProfile } from '../../src/shared/domain/access.js';
 import { createPrismaClient, withTenant, type Transaction } from '../../src/shared/infrastructure/database.js';
 import type { PayeeGuard } from '../../src/modules/parties/application/ports/bank.js';
@@ -58,6 +61,8 @@ export class ApiClient {
   readonly failures: Array<{ type: string; reason: string }> = [];
   /** O antivírus. Libera tudo, até o teste dizer outra coisa. */
   scan: VirusScanner = async () => 'LIMPO';
+  /** O banco que recebe os lotes. É o simulado, até o teste dizer outra coisa. */
+  pay: PaymentBank['pay'] = simulatedPaymentBank.pay;
   /** Quanto o relógio do Backend está adiantado, em milissegundos. */
   ahead = 0;
   /** A consulta de CNPJ deixa de responder. */
@@ -101,7 +106,19 @@ export class ApiClient {
     });
     this.payees = registries.payees;
     const documents = composeDocuments({ ...common, masterKey, scan: (content) => this.scan(content) });
-    const billing = composeBilling({ ...common, approvals: approvals.gate, files: documents.services.files });
+    const payments = composePayments({
+      ...common,
+      approvals: approvals.gate,
+      payees: registries.payees,
+      bank: { disponivel: true, pay: (remittance) => this.pay(remittance) },
+      masterKey,
+    });
+    const billing = composeBilling({
+      ...common,
+      approvals: approvals.gate,
+      files: documents.services.files,
+      hold: payments.hold,
+    });
     this.app = createApp({
       isReady: async () => true,
       services: {
@@ -111,14 +128,22 @@ export class ApiClient {
         ...contracts.services,
         ...documents.services,
         ...billing.services,
+        ...payments.services,
       },
       metrics,
       trustedProxies: 1,
     });
     this.#worker = new Worker({
       prisma: this.#prisma,
-      jobs: { ...jobs, ...registries.jobs, ...approvals.jobs, ...contracts.jobs, ...documents.jobs },
-      consumers: mergeConsumers(contracts.consumers, billing.consumers),
+      jobs: {
+        ...jobs,
+        ...registries.jobs,
+        ...approvals.jobs,
+        ...contracts.jobs,
+        ...documents.jobs,
+        ...payments.jobs,
+      },
+      consumers: mergeConsumers(contracts.consumers, billing.consumers, payments.consumers),
       onError: ({ type = 'fila', reason }) => this.failures.push({ type, reason }),
     });
     this.#audit = identity.audit;

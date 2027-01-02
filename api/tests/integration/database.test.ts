@@ -94,6 +94,14 @@ const SEED: Record<string, string> = {
     VALUES ($1::uuid, $1::uuid, 1, '2026-02-10', 1)`,
   rateio: `INSERT INTO rateio (empresa_id, titulo_id, centro_custo_id, percentual)
     VALUES ($1::uuid, $1::uuid, $1::uuid, 1)`,
+  conta_bancaria: `INSERT INTO conta_bancaria (id, empresa_id, nome, banco, agencia, numero_cifrado, numero_final)
+    VALUES ($1::uuid, $1::uuid, 'Conta fictícia', '001', '1', 'x', '00')`,
+  lote_pagamento: `INSERT INTO lote_pagamento (id, empresa_id, conta_id, data_pagamento, total, criado_por, criado_em)
+    VALUES ($1::uuid, $1::uuid, $1::uuid, '2026-02-10', 1, gen_random_uuid(), now())`,
+  lote_item: `INSERT INTO lote_item (empresa_id, lote_id, titulo_id, parcela, parceiro_id, valor)
+    VALUES ($1::uuid, $1::uuid, $1::uuid, 1, $1::uuid, 1)`,
+  baixa: `INSERT INTO baixa (id, empresa_id, titulo_id, parcela, lote_id, data, competencia, valor)
+    VALUES ($1::uuid, $1::uuid, $1::uuid, 1, $1::uuid, '2026-02-10', '2026-02', 1)`,
   lancamento_teste: `INSERT INTO lancamento_teste (id, empresa_id, competencia)
     VALUES (gen_random_uuid(), $1, '2026-01')`,
 };

@@ -3,7 +3,12 @@ import { createBillingStore } from '../modules/billing/adapters/outbound/prisma-
 import { createTitleDecisionConsumer } from '../modules/billing/adapters/outbound/title-decision-consumer.js';
 import { parseNfse } from '../modules/billing/adapters/outbound/xml-nfse-parser.js';
 import { InvoiceDesk } from '../modules/billing/application/invoice-desk.js';
-import type { AccountUse, BillingReferences, InvoiceReader } from '../modules/billing/application/ports/billing.js';
+import type {
+  AccountUse,
+  BillingReferences,
+  InvoiceReader,
+  TitleHold,
+} from '../modules/billing/application/ports/billing.js';
 import { TitleLedger } from '../modules/billing/application/titles.js';
 import type { Account } from '../modules/catalog/domain/catalog.js';
 import type { FileStorage } from '../modules/documents/application/file-storage.js';
@@ -16,6 +21,8 @@ export interface BillingOptions {
   prisma: ReturnType<typeof createPrismaClient>;
   approvals: ApprovalGate<Transaction>;
   files: Pick<FileStorage, 'read'>;
+  /** Vem do módulo de pagamentos, que é avisado antes de um título mudar. */
+  hold: TitleHold<Transaction>;
 }
 
 /** Recebimento é receita. A despesa é custo direto de um contrato ou, sem ele, uma despesa geral. */
@@ -77,11 +84,11 @@ const references: BillingReferences<Transaction> = {
   },
 };
 
-export function composeBilling({ prisma, approvals, files }: BillingOptions): {
+export function composeBilling({ prisma, approvals, files, hold }: BillingOptions): {
   services: BillingServices;
   consumers: Record<string, Record<string, EventConsumer>>;
 } {
-  const options = { references, approvals };
+  const options = { references, approvals, hold };
   const store = createBillingStore(prisma, options);
   const read: InvoiceReader = async (principal, arquivoId) =>
     parseNfse(await readXml((await files.read(principal, arquivoId)).content));

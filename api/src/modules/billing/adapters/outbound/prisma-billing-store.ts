@@ -11,11 +11,13 @@ import type {
   Invoice,
   Page,
   Title,
+  TitleHold,
 } from '../../application/ports/billing.js';
 
 export interface BillingStoreOptions {
   references: BillingReferences<Transaction>;
   approvals: ApprovalGate<Transaction>;
+  hold: TitleHold<Transaction>;
 }
 
 const WITH_PARTS = {
@@ -69,7 +71,7 @@ function toTitle(row: Prisma.TituloGetPayload<{ include: typeof WITH_PARTS }>): 
 export function createBillingRepository(
   tx: Transaction,
   context: TenantContext,
-  { references, approvals }: BillingStoreOptions,
+  { references, approvals, hold }: BillingStoreOptions,
 ): BillingRepository {
   const { empresaId } = context;
   const requireUser = (): string => {
@@ -146,6 +148,20 @@ export function createBillingRepository(
     },
     async updateTitleStatus(id, status) {
       await tx.titulo.update({ where: { id }, data: { status, version: { increment: 1 } } });
+    },
+    async settledInstallments(tituloId) {
+      const rows = await tx.baixa.findMany({ where: { tituloId }, select: { parcela: true } });
+      return rows.map(({ parcela }) => parcela);
+    },
+    beforeTitleChange: (id) => hold.beforeChange(tx, context, id),
+    async changeDueDates(tituloId, dueDates) {
+      for (const { numero, vencimento } of dueDates) {
+        await tx.parcela.update({
+          where: { tituloId_numero: { tituloId, numero } },
+          data: { vencimento: dateOf(vencimento) },
+        });
+      }
+      await tx.titulo.update({ where: { id: tituloId }, data: { version: { increment: 1 } } });
     },
     async publishRealized(contratoId) {
       await tx.outboxEvent.create({
