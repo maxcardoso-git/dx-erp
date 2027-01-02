@@ -101,7 +101,17 @@ const EXPECTED: Record<string, SystemProfile[] | 'public'> = {
   'DELETE /api/app/v1/notas/{id}': ['ADMINISTRADOR', 'FINANCEIRO'],
   'GET /api/app/v1/titulos': READ_FINANCE,
   'GET /api/app/v1/titulos/{id}': READ_FINANCE,
+  'PATCH /api/app/v1/titulos/{id}': ['ADMINISTRADOR', 'FINANCEIRO'],
   'POST /api/app/v1/titulos/{id}/reenviar': ['ADMINISTRADOR', 'FINANCEIRO'],
+  'GET /api/admin/v1/contas-bancarias': READ_FINANCE,
+  'POST /api/admin/v1/contas-bancarias': ADMIN,
+  'PATCH /api/admin/v1/contas-bancarias/{id}': ADMIN,
+  'GET /api/app/v1/lotes-pagamento': READ_FINANCE,
+  'POST /api/app/v1/lotes-pagamento': ['FINANCEIRO'],
+  'GET /api/app/v1/lotes-pagamento/{id}': READ_FINANCE,
+  'POST /api/app/v1/lotes-pagamento/{id}/submeter': ['FINANCEIRO'],
+  'POST /api/app/v1/lotes-pagamento/{id}/enviar': ['FINANCEIRO'],
+  'POST /api/app/v1/lotes-pagamento/{id}/cancelar': ['FINANCEIRO'],
 };
 
 /** Todo caso de uso responde "não encontrado": aqui só importa quem chega até ele. */
@@ -121,6 +131,8 @@ const services = {
   files: useCases,
   invoices: useCases,
   titles: useCases,
+  accounts: useCases,
+  batches: useCases,
   authentication: new Proxy(
     {
       // O token do teste é o nome do perfil.

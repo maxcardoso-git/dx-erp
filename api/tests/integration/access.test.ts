@@ -7,8 +7,10 @@ import { composeApprovals } from '../../src/bootstrap/approvals.js';
 import { composeBilling } from '../../src/bootstrap/billing.js';
 import { composeContracts } from '../../src/bootstrap/contracts.js';
 import { composeDocuments } from '../../src/bootstrap/documents.js';
+import { composePayments } from '../../src/bootstrap/payables.js';
 import { composeRegistries } from '../../src/bootstrap/registries.js';
 import { simulatedCnpjLookup } from '../../src/modules/parties/adapters/outbound/cnpj-lookup.js';
+import { simulatedPaymentBank } from '../../src/modules/payables/adapters/outbound/payment-bank.js';
 import { createPrismaClient } from '../../src/shared/infrastructure/database.js';
 import { Metrics } from '../../src/shared/infrastructure/metrics.js';
 import { ApiClient, PASSWORD, sessionOf, type Company } from './api-client.js';
@@ -254,7 +256,18 @@ describe('banco parado (R1.4)', () => {
     const approvals = composeApprovals(common);
     const contracts = composeContracts({ ...common, approvals: approvals.gate });
     const documents = composeDocuments({ ...common, scan: async () => 'LIMPO' });
-    const billing = composeBilling({ ...common, approvals: approvals.gate, files: documents.services.files });
+    const payments = composePayments({
+      ...common,
+      approvals: approvals.gate,
+      payees: registries.payees,
+      bank: simulatedPaymentBank,
+    });
+    const billing = composeBilling({
+      ...common,
+      approvals: approvals.gate,
+      files: documents.services.files,
+      hold: payments.hold,
+    });
     const app = createApp({
       isReady: async () => false,
       services: {
@@ -264,6 +277,7 @@ describe('banco parado (R1.4)', () => {
         ...contracts.services,
         ...documents.services,
         ...billing.services,
+        ...payments.services,
       },
     });
     const response = await app.inject({

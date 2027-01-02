@@ -30,6 +30,10 @@ import { registerBankRoutes } from '../modules/parties/adapters/inbound/bank-rou
 import { registerPartnerRoutes } from '../modules/parties/adapters/inbound/partner-routes.js';
 import type { BankRegistry } from '../modules/parties/application/bank-registry.js';
 import type { PartnerRegistry } from '../modules/parties/application/partner-registry.js';
+import { registerBatchRoutes } from '../modules/payables/adapters/inbound/batch-routes.js';
+import type { PaymentBatches } from '../modules/payables/application/payment-batches.js';
+import { registerAccountRoutes } from '../modules/treasury/adapters/inbound/account-routes.js';
+import type { AccountRegistry } from '../modules/treasury/application/account-registry.js';
 import { newId } from '../shared/domain/ids.js';
 import { registerAccessControl, registerZod, type Authenticate } from '../shared/infrastructure/http.js';
 import type { Metrics } from '../shared/infrastructure/metrics.js';
@@ -68,12 +72,18 @@ export interface BillingServices {
   titles: TitleLedger;
 }
 
+export interface PaymentServices {
+  accounts: AccountRegistry;
+  batches: PaymentBatches;
+}
+
 export type ApiServices = IdentityServices &
   RegistryServices &
   ApprovalServices &
   ContractServices &
   DocumentServices &
-  BillingServices;
+  BillingServices &
+  PaymentServices;
 
 export interface AppDependencies {
   isReady: () => Promise<boolean>;
@@ -116,6 +126,7 @@ function registerApi(
           registerBankRoutes(scope, bank);
           registerCatalogRoutes(scope, catalog);
           registerApprovalRuleRoutes(scope, approvalRules);
+          registerAccountRoutes(scope, services.accounts);
         },
         { prefix: '/admin/v1' },
       );
@@ -127,6 +138,7 @@ function registerApi(
           registerForecastRoutes(scope, services.forecasts);
           registerInvoiceRoutes(scope, services.invoices);
           registerTitleRoutes(scope, services.titles);
+          registerBatchRoutes(scope, services.batches);
         },
         { prefix: '/app/v1' },
       );

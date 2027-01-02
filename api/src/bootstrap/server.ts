@@ -3,6 +3,7 @@ import {
   simulatedCnpjLookup,
   unavailableCnpjLookup,
 } from '../modules/parties/adapters/outbound/cnpj-lookup.js';
+import { simulatedPaymentBank, unavailablePaymentBank } from '../modules/payables/adapters/outbound/payment-bank.js';
 import { createPrismaClient } from '../shared/infrastructure/database.js';
 import { createSmtpMailer } from '../shared/infrastructure/mailer.js';
 import { Metrics } from '../shared/infrastructure/metrics.js';
@@ -15,6 +16,7 @@ import { loadConfig } from './config.js';
 import { composeContracts } from './contracts.js';
 import { composeDocuments } from './documents.js';
 import { composeIdentity } from './identity.js';
+import { composePayments } from './payables.js';
 import { composeRegistries } from './registries.js';
 
 const config = loadConfig(process.env);
@@ -43,7 +45,19 @@ const documents = composeDocuments({
   masterKey: config.MASTER_KEY,
   scan: createClamAvScanner(config.CLAMAV_URL),
 });
-const billing = composeBilling({ prisma, approvals: approvals.gate, files: documents.services.files });
+const payments = composePayments({
+  prisma,
+  approvals: approvals.gate,
+  payees: registries.payees,
+  bank: config.AMBIENTE === 'producao' ? unavailablePaymentBank : simulatedPaymentBank,
+  masterKey: config.MASTER_KEY,
+});
+const billing = composeBilling({
+  prisma,
+  approvals: approvals.gate,
+  files: documents.services.files,
+  hold: payments.hold,
+});
 const app = createApp({
   isReady: createReadinessCheck(async () => prisma.$queryRaw`SELECT 1`),
   logger: { level: config.LOG_LEVEL },
@@ -54,14 +68,22 @@ const app = createApp({
     ...contracts.services,
     ...documents.services,
     ...billing.services,
+    ...payments.services,
   },
   metrics,
   trustedProxies: config.TRUSTED_PROXIES,
 });
 const worker = new Worker({
   prisma,
-  jobs: { ...jobs, ...registries.jobs, ...approvals.jobs, ...contracts.jobs, ...documents.jobs },
-  consumers: mergeConsumers(contracts.consumers, billing.consumers),
+  jobs: {
+    ...jobs,
+    ...registries.jobs,
+    ...approvals.jobs,
+    ...contracts.jobs,
+    ...documents.jobs,
+    ...payments.jobs,
+  },
+  consumers: mergeConsumers(contracts.consumers, billing.consumers, payments.consumers),
   daily: {
     'identity.verificar_auditoria': (empresaId) => identity.audit.assertIntact(empresaId),
     'contracts.conferir_margem': (empresaId) => contracts.margins.assertConsistent(empresaId),

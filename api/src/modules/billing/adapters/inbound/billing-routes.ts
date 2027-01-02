@@ -1,13 +1,13 @@
-import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { z } from 'zod';
-import { AppError } from '../../../../shared/domain/errors.js';
+import type { FastifyInstance } from 'fastify';
+import type { z } from 'zod';
 import { empty, idParams, nextCursor } from '../../../../shared/infrastructure/http-schemas.js';
-import { originOf, principalOf, type RouteSchema } from '../../../../shared/infrastructure/http.js';
+import { idempotencyKey, originOf, principalOf, type RouteSchema } from '../../../../shared/infrastructure/http.js';
 import type { InvoiceDesk } from '../../application/invoice-desk.js';
 import type { TitleLedger } from '../../application/titles.js';
 import {
   confirmBody,
   discardQuery,
+  dueDatesBody,
   invoiceBody,
   invoicePage,
   invoiceQuery,
@@ -21,15 +21,6 @@ import {
 } from './schemas.js';
 
 type IdParams = z.infer<typeof idParams>;
-
-/** Toda gravação que cria dinheiro a receber ou a pagar traz a chave (07 api v1). */
-function idempotencyKey(request: FastifyRequest): string {
-  const key = z.uuid().safeParse(request.headers['idempotency-key']);
-  if (!key.success) {
-    throw new AppError('invalid', 'IDEMPOTENCY_KEY_OBRIGATORIA', 'Envie o cabeçalho Idempotency-Key com um UUID');
-  }
-  return key.data;
-}
 
 /** Notas emitidas e recebidas: entrada, conferência e confirmação. */
 export function registerInvoiceRoutes(app: FastifyInstance, invoices: InvoiceDesk): void {
@@ -135,6 +126,21 @@ export function registerTitleRoutes(app: FastifyInstance, titles: TitleLedger): 
       response: { 200: titleResponse },
     } satisfies RouteSchema,
     handler: async (request) => toTitleResponse(await titles.get(principalOf(request), request.params.id)),
+  });
+
+  app.patch<{ Params: IdParams; Body: z.infer<typeof dueDatesBody> }>('/titulos/:id', {
+    config: { access: 'billing:titulo:update' },
+    schema: {
+      summary: 'Mudar o vencimento de parcelas a pagar. Anula a aprovação do lote em que o título está',
+      tags,
+      params: idParams,
+      body: dueDatesBody,
+      response: { 200: titleResponse },
+    } satisfies RouteSchema,
+    handler: async (request) =>
+      toTitleResponse(
+        await titles.reschedule(principalOf(request), request.params.id, request.body, originOf(request)),
+      ),
   });
 
   app.post<{ Params: IdParams }>('/titulos/:id/reenviar', {

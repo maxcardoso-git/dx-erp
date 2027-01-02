@@ -56,6 +56,15 @@ export function bearerToken(request: FastifyRequest): string | null {
   return /^Bearer ([\w.-]+)$/.exec(request.headers.authorization ?? '')?.[1] ?? null;
 }
 
+/** Toda gravação que cria ou move dinheiro traz a chave (07 api v1). */
+export function idempotencyKey(request: FastifyRequest): string {
+  const key = z.uuid().safeParse(request.headers['idempotency-key']);
+  if (!key.success) {
+    throw new AppError('invalid', 'IDEMPOTENCY_KEY_OBRIGATORIA', 'Envie o cabeçalho Idempotency-Key com um UUID');
+  }
+  return key.data;
+}
+
 export function originOf(request: FastifyRequest): RequestOrigin {
   return {
     ip: request.ip,

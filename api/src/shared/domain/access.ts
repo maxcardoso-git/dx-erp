@@ -59,6 +59,12 @@ const CATALOG = {
   'billing:nota:upload': ['ADMINISTRADOR', 'FINANCEIRO'],
   'billing:nota:confirm': ['ADMINISTRADOR', 'FINANCEIRO'],
   'billing:titulo:read': ['ADMINISTRADOR', 'FINANCEIRO'],
+  'billing:titulo:update': ['ADMINISTRADOR', 'FINANCEIRO'],
+  'treasury:conta:read': ['ADMINISTRADOR', 'FINANCEIRO'],
+  'treasury:conta:admin': ['ADMINISTRADOR'],
+  'payables:lote:read': ['ADMINISTRADOR', 'FINANCEIRO'],
+  'payables:lote:create': ['FINANCEIRO'],
+  'payables:lote:send': ['FINANCEIRO'],
 } as const satisfies Record<string, readonly SystemProfile[]>;
 
 export type Permission = keyof typeof CATALOG;

@@ -8,7 +8,7 @@ import { DIVERGENCE_REASONS } from '../../domain/invoice.js';
 const DIRECTIONS = ['EMITIDA', 'RECEBIDA'] as const;
 const INVOICE_STATUSES = ['CONFERIDA', 'DIVERGENTE', 'SEM_PREVISTO', 'CONFIRMADA'] as const;
 const KINDS = ['RECEBER', 'PAGAR'] as const;
-const TITLE_STATUSES = ['EM_APROVACAO', 'RECUSADO', 'ABERTO'] as const;
+const TITLE_STATUSES = ['EM_APROVACAO', 'RECUSADO', 'ABERTO', 'PARCIAL', 'PAGO'] as const;
 
 const fracao = z
   .string()
@@ -26,6 +26,15 @@ export const titleQuery = z.strictObject({
   natureza: z.enum(KINDS).optional(),
   status: z.enum(TITLE_STATUSES).optional(),
   contrato_id: z.uuid().optional(),
+});
+
+export const dueDatesBody = z.strictObject({
+  version: z.number().int().min(1).describe('A versão que a pessoa estava vendo'),
+  parcelas: z
+    .array(z.strictObject({ numero: z.number().int().min(1), vencimento: z.iso.date() }))
+    .min(1)
+    .max(120)
+    .refine((parts) => new Set(parts.map(({ numero }) => numero)).size === parts.length, 'Parcela repetida'),
 });
 
 export const invoiceBody = z.strictObject({

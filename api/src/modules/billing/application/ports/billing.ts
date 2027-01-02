@@ -22,7 +22,7 @@ export interface Invoice extends Omit<InvoiceData, 'tomador'> {
 }
 
 export type TitleKind = 'RECEBER' | 'PAGAR';
-export type TitleStatus = 'EM_APROVACAO' | 'RECUSADO' | 'ABERTO';
+export type TitleStatus = 'EM_APROVACAO' | 'RECUSADO' | 'ABERTO' | 'PARCIAL' | 'PAGO';
 
 export interface Installment {
   numero: number;
@@ -109,6 +109,12 @@ export interface BillingRepository {
   listTitles(query: TitleQuery): Promise<Title[]>;
   findTitle(id: string, options?: { lock: boolean }): Promise<Title | null>;
   updateTitleStatus(id: string, status: TitleStatus): Promise<void>;
+  /** Números das parcelas que já têm baixa. */
+  settledInstallments(id: string): Promise<number[]>;
+  /** Avisa quem paga. Recusa a mudança se o título já foi ao banco. */
+  beforeTitleChange(id: string): Promise<void>;
+  /** Grava e soma um à versão do título. */
+  changeDueDates(id: string, dueDates: Array<Pick<Installment, 'numero' | 'vencimento'>>): Promise<void>;
   /** O título passou a contar no realizado do contrato. */
   publishRealized(contratoId: string): Promise<void>;
   submitApproval(submission: TitleSubmission): Promise<void>;
@@ -139,6 +145,26 @@ export interface BillingReferences<Tx> {
   isCostItemOf(tx: Tx, contratoId: string, itemCustoId: string): Promise<boolean>;
   isUsableAccount(tx: Tx, id: string, use: AccountUse): Promise<boolean>;
   areActiveCostCenters(tx: Tx, ids: string[]): Promise<boolean>;
+}
+
+/** Para `payables`: as parcelas a pagar, na transação do pagamento. */
+export interface PayableTitles<Tx> {
+  /** Trava os títulos, em ordem, e devolve só as parcelas a pagar aprovadas e sem baixa. */
+  lockOpen(
+    tx: Tx,
+    refs: Array<{ tituloId: string; parcela: number }>,
+  ): Promise<Array<{ tituloId: string; parcela: number; parceiroId: string; valor: string; vencimento: string }>>;
+  /** Dá baixa nas parcelas. O banco de dados recusa a segunda baixa da mesma parcela. */
+  settle(
+    tx: Tx,
+    empresaId: string,
+    payments: Array<{ tituloId: string; parcela: number; valor: string; data: string; loteId: string }>,
+  ): Promise<void>;
+}
+
+/** Quem paga o título responde se ele pode mudar, e desfaz o que dependia dele. */
+export interface TitleHold<Tx> {
+  beforeChange(tx: Tx, context: TenantContext, tituloId: string): Promise<void>;
 }
 
 export interface BillingStore {

@@ -583,6 +583,99 @@ enum StatusTitulo {
   EM_APROVACAO
   RECUSADO
   ABERTO
+  PARCIAL
+  PAGO
+}
+
+enum StatusLote {
+  RASCUNHO
+  EM_APROVACAO
+  APROVADO
+  ENVIADO
+  PROCESSADO
+  COM_ERRO
+  CANCELADO
+}
+
+enum StatusItemLote {
+  INCLUIDO
+  PAGO
+  RECUSADO
+  RETIRADO
+}
+
+/// Conta da própria empresa, de onde saem os pagamentos.
+model ContaBancaria {
+  id            String          @id @db.Uuid
+  empresaId     String          @map("empresa_id") @db.Uuid
+  nome          String
+  banco         String          @db.Char(3)
+  agencia       String
+  numeroCifrado String          @map("numero_cifrado")
+  numeroFinal   String          @map("numero_final") @db.VarChar(4)
+  ativa         Boolean         @default(true)
+  version       Int             @default(1)
+  lotes         LotePagamento[]
+
+  @@unique([empresaId, id])
+  @@map("conta_bancaria")
+}
+
+/// O número da remessa só existe depois do envio e não se repete na empresa.
+model LotePagamento {
+  id             String        @id @db.Uuid
+  empresaId      String        @map("empresa_id") @db.Uuid
+  contaId        String        @map("conta_id") @db.Uuid
+  dataPagamento  DateTime      @map("data_pagamento") @db.Date
+  total          Decimal       @db.Decimal(15, 2)
+  status         StatusLote    @default(RASCUNHO)
+  remessa        Int?
+  /// O que foi ao banco, com as contas como estavam no envio.
+  remessaCifrada String?       @map("remessa_cifrada")
+  criadoPor      String        @map("criado_por") @db.Uuid
+  criadoEm       DateTime      @map("criado_em") @db.Timestamptz
+  enviadoPor     String?       @map("enviado_por") @db.Uuid
+  enviadoEm      DateTime?     @map("enviado_em") @db.Timestamptz
+  version        Int           @default(1)
+  conta          ContaBancaria @relation(fields: [empresaId, contaId], references: [empresaId, id])
+  itens          LoteItem[]
+
+  @@unique([empresaId, id])
+  @@unique([empresaId, remessa])
+  @@map("lote_pagamento")
+}
+
+/// Enquanto está INCLUIDO, a parcela não entra em outro lote.
+model LoteItem {
+  empresaId  String         @map("empresa_id") @db.Uuid
+  loteId     String         @map("lote_id") @db.Uuid
+  tituloId   String         @map("titulo_id") @db.Uuid
+  parcela    Int
+  parceiroId String         @map("parceiro_id") @db.Uuid
+  valor      Decimal        @db.Decimal(15, 2)
+  status     StatusItemLote @default(INCLUIDO)
+  motivo     String?
+  lote       LotePagamento  @relation(fields: [empresaId, loteId], references: [empresaId, id])
+
+  @@id([loteId, tituloId, parcela])
+  @@index([empresaId, tituloId])
+  @@map("lote_item")
+}
+
+/// Uma por parcela: é o que impede pagar duas vezes.
+model Baixa {
+  id          String   @id @db.Uuid
+  empresaId   String   @map("empresa_id") @db.Uuid
+  tituloId    String   @map("titulo_id") @db.Uuid
+  parcela     Int
+  loteId      String?  @map("lote_id") @db.Uuid
+  data        DateTime @db.Date
+  competencia String   @db.Char(7)
+  valor       Decimal  @db.Decimal(15, 2)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@unique([empresaId, tituloId, parcela])
+  @@map("baixa")
 }
 
 /// A mesma nota, do mesmo emitente e número, só entra uma vez na empresa.
