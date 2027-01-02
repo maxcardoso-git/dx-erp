@@ -73,6 +73,11 @@ export function nextStatus(current: ContractStatus, transition: Transition): Con
   return to;
 }
 
+export function assertCanForecast(status: ContractStatus): void {
+  if (status === 'ATIVO') return;
+  throw new AppError('conflict', 'ESTADO_INVALIDO', 'Só contrato ativo tem a previsão revisada');
+}
+
 export function assertCanAmend(status: ContractStatus): void {
   if (status === 'ATIVO' || status === 'SUSPENSO') return;
   throw new AppError('conflict', 'ESTADO_INVALIDO', 'Só contrato ativo ou suspenso recebe aditivo');

@@ -10,6 +10,7 @@ import type {
   ContractRepository,
   ContractStore,
   CostPlan,
+  Forecast,
   Reach,
   Schedule,
 } from '../../application/ports/contracts.js';
@@ -95,6 +96,20 @@ function toCostPlan({
 function toAmendment(row: Prisma.AditivoGetPayload<object>): Amendment {
   const { empresaId: _empresaId, vigenteDesde, ...data } = row;
   return { ...data, vigenteDesde: dayOf(vigenteDesde) };
+}
+
+const toJson = (value: Forecast['ajustes'] | Forecast['realizado']): Prisma.InputJsonValue =>
+  value as unknown as Prisma.InputJsonValue;
+
+function toForecast({ empresaId: _empresaId, ...row }: Prisma.PrevisaoGetPayload<object>): Forecast {
+  return {
+    ...row,
+    ajustes: row.ajustes as unknown as Forecast['ajustes'],
+    realizado: row.realizado as unknown as Forecast['realizado'],
+    margemAnterior: row.margemAnterior?.toFixed(4) ?? null,
+    margemNova: row.margemNova?.toFixed(4) ?? null,
+    variacaoPontos: row.variacaoPontos.toFixed(2),
+  };
 }
 
 function reachFilter(reach: Reach): Prisma.ContratoWhereInput {
@@ -236,8 +251,27 @@ export function createContractRepository(
       }));
     },
     async replaceMargin(contratoId, rows) {
-      await tx.margemContrato.deleteMany({ where: { contratoId } });
+      await tx.margemContrato.deleteMany({ where: { contratoId, cenario: { not: 'REALIZADO' } } });
       await tx.margemContrato.createMany({ data: rows.map((row) => ({ ...row, empresaId, contratoId })) });
+    },
+
+    listClosedMonths: (lock) => references.listClosedMonths(tx, empresaId, lock),
+    async listForecasts(contratoId) {
+      // O id segue a ordem de criação.
+      const rows = await tx.previsao.findMany({ where: { contratoId }, orderBy: { id: 'asc' } });
+      return rows.map(toForecast);
+    },
+    async findForecast(id) {
+      const row = await tx.previsao.findUnique({ where: { id } });
+      return row && toForecast(row);
+    },
+    async createForecast({ ajustes, realizado, ...data }) {
+      await tx.previsao.create({
+        data: { ...data, empresaId, ajustes: toJson(ajustes), realizado: toJson(realizado) },
+      });
+    },
+    async decideForecast(id, status, aprovadoEm) {
+      await tx.previsao.update({ where: { id }, data: { status, aprovadoEm } });
     },
 
     async listAmendments(contratoId) {

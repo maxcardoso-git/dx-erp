@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { originalPlan } from './contract-access.js';
+import { applyToForecast } from './forecast-outcome.js';
 import { refreshMargin } from './margin-projection.js';
 import type {
   Amendment,
@@ -130,6 +131,6 @@ export async function applyDecision(
   approved: boolean,
   now: Date,
 ): Promise<void> {
-  const apply = tipoDocumento === 'CONTRATO' ? applyToContract : applyToAmendment;
-  await apply(repo, documentoId, approved, now);
+  const apply = { CONTRATO: applyToContract, ADITIVO: applyToAmendment, PREVISAO: applyToForecast };
+  await apply[tipoDocumento](repo, documentoId, approved, now);
 }

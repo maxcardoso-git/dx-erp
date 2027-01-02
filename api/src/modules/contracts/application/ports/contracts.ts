@@ -6,6 +6,7 @@ import type {
   ContractStatus,
 } from '../../domain/contract.js';
 import type { CostItem } from '../../domain/cost-plan.js';
+import type { Adjustment } from '../../domain/forecast.js';
 import type { MarginMonth, MarginScenario, RevenueTax } from '../../domain/margin.js';
 import type { Condition, RevenueLine } from '../../domain/revenue-schedule.js';
 
@@ -66,6 +67,27 @@ export interface MarginRow extends MarginMonth {
   cenario: MarginScenario;
 }
 
+/** Uma revisão da previsão: a receita e os custos que ela propõe e o que isso muda na margem. */
+export interface Forecast {
+  id: string;
+  contratoId: string;
+  cronogramaId: string;
+  /** Contrato aprovado antes de haver planos não tem custos a prever. */
+  planoId: string | null;
+  competenciaReferencia: string;
+  ajustes: Adjustment[];
+  /** O realizado dos meses que já estavam fechados. Congelado com a revisão. */
+  realizado: MarginMonth[];
+  /** Margem final, em fração da receita líquida. */
+  margemAnterior: string | null;
+  margemNova: string | null;
+  variacaoPontos: string;
+  status: ApprovableStatus;
+  criadoPor: string;
+  criadoEm: Date;
+  aprovadoEm: Date | null;
+}
+
 export interface Amendment {
   id: string;
   contratoId: string;
@@ -87,12 +109,13 @@ export interface ContractQuery {
 }
 
 export interface ApprovalDocument {
-  tipoDocumento: 'CONTRATO' | 'ADITIVO';
+  tipoDocumento: 'CONTRATO' | 'ADITIVO' | 'PREVISAO';
   documentoId: string;
 }
 
 export interface ApprovalSubmission extends ApprovalDocument {
   contratoId: string;
+  /** Define a alçada. Na previsão são pontos de margem, e não dinheiro. */
   valor: string;
   conteudoHash: string;
   autorId: string;
@@ -128,7 +151,16 @@ export interface ContractRepository {
   /** As alíquotas que incidem sobre a nota, de todas as vigências. */
   listRevenueTaxes(): Promise<RevenueTax[]>;
   listMargin(contratoId: string): Promise<MarginRow[]>;
+  /** Troca a margem prevista. O realizado vem dos títulos e fica como está. */
   replaceMargin(contratoId: string, rows: MarginRow[]): Promise<void>;
+
+  /** Os meses fechados da empresa. Os de `lock` não fecham nem reabrem até o fim da transação. */
+  listClosedMonths(lock?: string[]): Promise<string[]>;
+  /** Da revisão mais antiga à mais nova. */
+  listForecasts(contratoId: string): Promise<Forecast[]>;
+  findForecast(id: string): Promise<Forecast | null>;
+  createForecast(forecast: Forecast): Promise<void>;
+  decideForecast(id: string, status: ApprovableStatus, aprovadoEm: Date | null): Promise<void>;
 
   listAmendments(contratoId: string): Promise<Amendment[]>;
   findAmendment(id: string): Promise<Amendment | null>;
@@ -155,4 +187,5 @@ export interface ContractReferences<Tx> {
   isActiveCostCenter(tx: Tx, id: string): Promise<boolean>;
   isActivePerson(tx: Tx, id: string): Promise<boolean>;
   listRevenueTaxes(tx: Tx): Promise<RevenueTax[]>;
+  listClosedMonths(tx: Tx, empresaId: string, lock?: string[]): Promise<string[]>;
 }

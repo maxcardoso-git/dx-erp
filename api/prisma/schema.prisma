@@ -370,6 +370,7 @@ model Contrato {
   itensCusto  ItemCusto[]
   planosCusto PlanoCusto[]
   margens     MargemContrato[]
+  previsoes   Previsao[]
 
   @@unique([empresaId, id])
   @@unique([empresaId, numero])
@@ -410,6 +411,7 @@ model CronogramaReceita {
 
   condicoes CondicaoComercial[]
   linhas    LinhaReceita[]
+  previsoes Previsao[]
 
   @@unique([empresaId, id])
   @@unique([empresaId, contratoId, versao])
@@ -487,7 +489,8 @@ model PlanoCusto {
   aprovadoEm            DateTime?       @map("aprovado_em") @db.Timestamptz
   contrato              Contrato        @relation(fields: [empresaId, contratoId], references: [empresaId, id])
 
-  linhas LinhaCusto[]
+  linhas    LinhaCusto[]
+  previsoes Previsao[]
 
   @@unique([empresaId, contratoId, id])
   @@unique([empresaId, contratoId, versao])
@@ -509,6 +512,31 @@ model LinhaCusto {
   @@id([planoId, itemId, competencia])
   @@index([empresaId, contratoId, itemId])
   @@map("linha_custo")
+}
+
+/// Revisão da previsão, com a receita e os custos que ela propõe. Aprovada, não muda mais.
+model Previsao {
+  id                    String            @id @db.Uuid
+  empresaId             String            @map("empresa_id") @db.Uuid
+  contratoId            String            @map("contrato_id") @db.Uuid
+  cronogramaId          String            @map("cronograma_id") @db.Uuid
+  planoId               String?           @map("plano_id") @db.Uuid
+  competenciaReferencia String            @map("competencia_referencia") @db.Char(7)
+  ajustes               Json
+  realizado             Json
+  margemAnterior        Decimal?          @map("margem_anterior") @db.Decimal(19, 4)
+  margemNova            Decimal?          @map("margem_nova") @db.Decimal(19, 4)
+  variacaoPontos        Decimal           @map("variacao_pontos") @db.Decimal(15, 2)
+  status                StatusAprovavel
+  criadoPor             String            @map("criado_por") @db.Uuid
+  criadoEm              DateTime          @map("criado_em") @db.Timestamptz
+  aprovadoEm            DateTime?         @map("aprovado_em") @db.Timestamptz
+  contrato              Contrato          @relation(fields: [empresaId, contratoId], references: [empresaId, id])
+  cronograma            CronogramaReceita @relation(fields: [empresaId, cronogramaId], references: [empresaId, id])
+  plano                 PlanoCusto?       @relation(fields: [empresaId, contratoId, planoId], references: [empresaId, contratoId, id], onDelete: Restrict)
+
+  @@index([empresaId, contratoId])
+  @@map("previsao")
 }
 
 /// Projeção da margem. Pode ser refeita a qualquer momento a partir dos planos e das alíquotas.

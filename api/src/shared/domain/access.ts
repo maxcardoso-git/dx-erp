@@ -50,6 +50,7 @@ const CATALOG = {
   'contracts:contrato:admin': ['ADMINISTRADOR'],
   'contracts:aditivo:create': ['ADMINISTRADOR', 'COMERCIAL'],
   'contracts:custo:update': ['ADMINISTRADOR', 'COMERCIAL', 'GESTOR_CONTRATO'],
+  'contracts:previsao:update': ['ADMINISTRADOR', 'GESTOR_CONTRATO'],
   'contracts:margem:read': ['ADMINISTRADOR', 'FINANCEIRO', 'GESTOR_CONTRATO', 'COMERCIAL'],
   'contracts:margem:recalcular': ['ADMINISTRADOR', 'FINANCEIRO'],
   'documents:arquivo:read': ['ADMINISTRADOR', 'FINANCEIRO'],

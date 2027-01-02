@@ -71,6 +71,10 @@ const SEED: Record<string, string> = {
     VALUES ($1::uuid, $1::uuid, $1::uuid, 1, 'BASELINE', '2026-01')`,
   linha_custo: `INSERT INTO linha_custo (empresa_id, contrato_id, plano_id, item_id, competencia, ordem, valor)
     VALUES ($1::uuid, $1::uuid, $1::uuid, $1::uuid, '2026-01', 0, 1)`,
+  previsao: `INSERT INTO previsao (id, empresa_id, contrato_id, cronograma_id, competencia_referencia, ajustes,
+      realizado, variacao_pontos, status, criado_por, criado_em)
+    VALUES ($1::uuid, $1::uuid, $1::uuid, $1::uuid, '2026-01', '[]', '[]', 0, 'EM_APROVACAO',
+      gen_random_uuid(), now())`,
   margem_contrato: `INSERT INTO margem_contrato (empresa_id, contrato_id, cenario, competencia, receita_bruta,
       impostos, custos)
     VALUES ($1::uuid, $1::uuid, 'ATUAL', '2026-01', 1, 0, 1)`,

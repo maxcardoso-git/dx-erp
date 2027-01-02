@@ -1,4 +1,5 @@
 import type { ApprovalRequest, ApprovalRule } from '../../api/approvals';
+import { formatMoney } from '../../shared/format';
 
 export const DOCUMENT_TYPES: Record<ApprovalRequest['tipo_documento'], string> = {
   CONTRATO: 'Contrato',
@@ -8,6 +9,10 @@ export const DOCUMENT_TYPES: Record<ApprovalRequest['tipo_documento'], string> =
   LOTE_PAGAMENTO: 'Lote de pagamento',
   COMPRA: 'Compra',
 };
+
+/** O que define a alçada: dinheiro ou, na previsão, quantos pontos percentuais a margem muda. */
+export const formatAmount = (type: ApprovalRequest['tipo_documento'], value: string): string =>
+  type === 'PREVISAO' ? `${value.replace('.', ',')} pontos` : formatMoney(value);
 
 export const PROFILES: Record<ApprovalRule['niveis'][number]['aprovadores'][number], string> = {
   ADMINISTRADOR: 'Administrador',
